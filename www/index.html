@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>A.FITAMINE — Coaching Agent</title>
+  <title>A.FITAMINE — Coaching Agent • v15 PDF, Biometrics & Basic Assessment Fixed</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -23,13 +23,42 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
   <style>
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
+    #root { width: 100%; min-width: 0; }
     body {
       margin: 0;
       font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
+    /* Keep form controls genuinely interactive across browsers and embedded previews. */
+    #root input, #root textarea, #root select, #root button {
+      pointer-events: auto !important;
+    }
+    #root input, #root textarea, #root select {
+      user-select: text !important;
+      -webkit-user-select: text !important;
+      min-width: 0;
+      max-width: 100%;
+      font: inherit;
+    }
+    #root textarea { resize: vertical; white-space: pre-wrap; }
+    #root input[type="date"] {
+      min-height: 42px;
+      cursor: pointer;
+      color-scheme: dark;
+      -webkit-appearance: auto;
+      appearance: auto;
+    }
+    #root input[type="date"]::-webkit-calendar-picker-indicator {
+      opacity: .9;
+      cursor: pointer;
+      filter: invert(1);
+    }
+    #root input:focus, #root textarea:focus, #root select:focus {
+      outline: 2px solid rgba(16,185,129,.45);
+      outline-offset: 1px;
+    }
     @media print {
       .no-print { display: none !important; }
       body { background: #ffffff !important; color: #000000 !important; }
@@ -37,7 +66,7 @@
   </style>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root"><div style="padding:40px;font-family:Inter,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#18181b"><div style="font-size:11px;letter-spacing:.18em;font-weight:800;color:#71717a">A.FITAMINE</div><div style="font-size:28px;font-weight:900;margin-top:10px">Loading coaching dashboard…</div><div style="font-size:13px;color:#71717a;margin-top:8px">If this screen remains visible, the app will show the technical error below.</div></div></div>
 
   <script type="text/babel">
     const { useState, useMemo, useEffect } = React;
@@ -63,8 +92,7 @@
                 <button
                   type="button"
                   onClick={() => {
-                    localStorage.removeItem('afitamine_clients_v3');
-                    window.location.reload();
+                    this.setState({ hasError: false, errorMessage: '' });
                   }}
                   className="px-4 py-2 rounded-xl bg-white text-black text-xs font-bold"
                 >
@@ -226,6 +254,14 @@
               <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
             </svg>
           );
+        case 'download':
+          return (
+            <svg {...common}>
+              <path d="M12 3v12" />
+              <path d="m7 10 5 5 5-5" />
+              <path d="M5 21h14" />
+            </svg>
+          );
         case 'printer':
           return (
             <svg {...common}>
@@ -343,28 +379,43 @@
       </div>
     );
 
-    const InputField = ({ label, unit, type = 'number', value, onChange, step = 'any', min, max, ui, status }) => (
-      <div className="flex flex-col gap-1.5">
-        <label className={`text-xs font-medium tracking-wide flex justify-between ${ui.textMuted}`}>
-          <span>{label}</span>
-          {unit && <span className={`font-mono text-[11px] ${ui.textSubtle}`}>{unit}</span>}
-        </label>
-        <input
-          type={type}
-          value={value}
-          step={step}
-          min={min}
-          max={max}
-          onChange={(e) =>
-            // Keep the user's in-progress input exactly as entered. Converting an
-            // empty number field to 0 immediately makes browsers prepend that 0
-            // when the user starts typing a replacement value.
-            onChange(type === 'number' ? e.target.value : e.target.value)
-          }
-          className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-medium tabular-nums focus:outline-none transition-all ${status === 'healthy' ? '!border-emerald-500/70 !bg-emerald-500/10 !text-emerald-500 focus:!ring-1 focus:!ring-emerald-500' : status === 'unhealthy' ? '!border-rose-500/70 !bg-rose-500/10 !text-rose-500 focus:!ring-1 focus:!ring-rose-500' : ui.input}`}
-        />
-      </div>
-    );
+    // Draft-based inputs preserve partial values while typing. Numeric values are
+    // committed on blur so empty strings and decimal-in-progress states are not reset.
+    const InputField = ({ label, unit, type = 'number', value, onChange, step = 'any', min, max, ui, status }) => {
+      const numeric = type === 'number';
+      const [draft, setDraft] = React.useState(value ?? '');
+      const focused = React.useRef(false);
+      React.useEffect(() => { if (!focused.current) setDraft(value ?? ''); }, [value]);
+      const commit = () => {
+        focused.current = false;
+        if (!numeric) { onChange(draft); return; }
+        const raw = String(draft).trim();
+        if (raw === '') onChange('');
+        else if (Number.isFinite(Number(raw))) onChange(Number(raw));
+        else setDraft(value ?? '');
+      };
+      return (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label className={`text-xs font-medium tracking-wide flex justify-between gap-2 ${ui.textMuted}`}>
+            <span>{label}</span>
+            {unit && <span className={`shrink-0 font-mono text-[11px] ${ui.textSubtle}`}>{unit}</span>}
+          </label>
+          <input
+            type={numeric ? 'text' : type}
+            inputMode={numeric ? 'decimal' : undefined}
+            autoComplete="off"
+            value={draft ?? ''}
+            min={min}
+            max={max}
+            onFocus={() => { focused.current = true; }}
+            onChange={(e) => { setDraft(e.target.value); if (!numeric) onChange(e.target.value); }}
+            onBlur={commit}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            className={`w-full min-w-0 px-3.5 py-2.5 rounded-xl border text-sm font-medium tabular-nums focus:outline-none transition-all ${status === 'healthy' ? '!border-emerald-500/70 !bg-emerald-500/10 !text-emerald-500 focus:!ring-1 focus:!ring-emerald-500' : status === 'unhealthy' ? '!border-rose-500/70 !bg-rose-500/10 !text-rose-500 focus:!ring-1 focus:!ring-rose-500' : ui.input}`}
+          />
+        </div>
+      );
+    };
 
     const ThemeToggle = ({ themeMode, setThemeMode, isBright }) => (
       <div
@@ -493,23 +544,26 @@
       }
 
       const goalDeltaKg = +(goalWeightKg - weightKg).toFixed(1);
-      const rate = client.weeklyTargetRateKg || 0;
-      let weeksToGoal = 0;
-      if (Math.abs(goalDeltaKg) > 0.05) {
-        const effectiveRate =
-          rate !== 0 && Math.sign(rate) === Math.sign(goalDeltaKg)
-            ? Math.abs(rate)
-            : Math.abs(rate) || 0.5;
-        weeksToGoal = Math.max(1, Math.ceil(Math.abs(goalDeltaKg) / effectiveRate));
-      }
+      // Weekly target rate is a magnitude (kg/week); direction comes from the goal.
+      // Never invent a default 0.5 kg/week rate when the coach has not set one.
+      const rate = Math.abs(safeNum(client.weeklyTargetRateKg, 0));
+      const goalAlreadyReached = Math.abs(goalDeltaKg) <= 0.05;
+      const hasUsableRate = rate > 0.001;
+      const weeksToGoal = goalAlreadyReached
+        ? 0
+        : hasUsableRate
+          ? Math.max(1, Math.ceil(Math.abs(goalDeltaKg) / rate))
+          : 0;
 
-      const targetDateObj = new Date(2026, 10, 21);
-      targetDateObj.setDate(targetDateObj.getDate() + weeksToGoal * 7);
-      const formattedTargetDate = targetDateObj.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric'
-      });
+      let formattedTargetDate = goalAlreadyReached ? 'Goal reached' : 'Set weekly target rate';
+      if (!goalAlreadyReached && hasUsableRate) {
+        const targetDateObj = new Date();
+        targetDateObj.setHours(0, 0, 0, 0);
+        targetDateObj.setDate(targetDateObj.getDate() + weeksToGoal * 7);
+        formattedTargetDate = targetDateObj.toLocaleDateString('en-US', {
+          month: 'short', day: 'numeric', year: 'numeric'
+        });
+      }
 
       // U.S. Navy Circumference Body Fat Equation (Neck, Waist, Hip)
       const neck = Math.max(20, client.measurements?.neck || 38);
@@ -536,7 +590,18 @@
       }
       navyBf = +Math.max(4, Math.min(50, navyBf)).toFixed(1);
 
-      const estimatedBf = navyBf;
+      const hasDirectBodyFat =
+        client.bodyFatPct !== '' &&
+        client.bodyFatPct !== null &&
+        client.bodyFatPct !== undefined &&
+        Number.isFinite(Number(client.bodyFatPct)) &&
+        Number(client.bodyFatPct) > 0;
+
+      const estimatedBf = hasDirectBodyFat
+        ? +Math.max(2, Math.min(60, Number(client.bodyFatPct))).toFixed(1)
+        : navyBf;
+
+      const bodyFatSource = hasDirectBodyFat ? 'Direct measurement' : 'U.S. Navy estimate';
       const fatMassKg = +((weightKg * estimatedBf) / 100).toFixed(1);
       const leanMassKg = +(weightKg - fatMassKg).toFixed(1);
 
@@ -609,9 +674,12 @@
       const sortedLogs = [...(client.weightLogs || [])].sort((a, b) =>
         a.date.localeCompare(b.date)
       );
-      const startWeight = sortedLogs.length > 0 ? sortedLogs[0].weight : weightKg;
+      const startWeight = sortedLogs.length > 0 ? Number(sortedLogs[0].weight) : weightKg;
       const totalWeightChange = +(weightKg - startWeight).toFixed(1);
-      const weeksElapsed = Math.max(1, sortedLogs.length - 1);
+      const firstLogDate = sortedLogs.length > 0 ? new Date(`${sortedLogs[0].date}T00:00:00`) : null;
+      const lastLogDate = sortedLogs.length > 0 ? new Date(`${sortedLogs[sortedLogs.length - 1].date}T00:00:00`) : null;
+      const elapsedMs = firstLogDate && lastLogDate ? Math.max(0, lastLogDate - firstLogDate) : 0;
+      const weeksElapsed = Math.max(1, elapsedMs / (7 * 24 * 60 * 60 * 1000));
       const weeklyVelocity = +(totalWeightChange / weeksElapsed).toFixed(2);
 
       return {
@@ -627,6 +695,7 @@
         formattedTargetDate,
         navyBf,
         estimatedBf,
+        bodyFatSource,
         fatMassKg,
         leanMassKg,
         bfCategory,
@@ -906,19 +975,131 @@
       });
     }
 
+
+    // ============================================================================
+    // DEFENSIVE CLIENT DATA NORMALIZATION
+    // Keeps older/localStorage client records from breaking the Executive Dossier.
+    // ============================================================================
+    const safeNum = (value, fallback = 0) => {
+      const n = Number(value);
+      return Number.isFinite(n) ? n : fallback;
+    };
+
+    const getScoreBadgeColor = (score) => {
+      const n = safeNum(score, 0);
+      if (n >= 9) return 'text-emerald-500';
+      if (n >= 7) return 'text-cyan-500';
+      if (n >= 5) return 'text-amber-500';
+      return 'text-rose-500';
+    };
+
+    const normalizeClientRecord = (raw) => {
+      const base = raw && typeof raw === 'object' ? raw : {};
+      const measurements = base.measurements && typeof base.measurements === 'object' ? base.measurements : {};
+      const assessments = base.assessments && typeof base.assessments === 'object' ? base.assessments : {};
+      const split = base.trainingSplit && typeof base.trainingSplit === 'object' ? base.trainingSplit : {};
+      const schedule = Array.isArray(split.schedule) ? split.schedule : [];
+
+      return {
+        ...base,
+        id: base.id || `client-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,
+        name: String(base.name || 'Unnamed Client'),
+        role: String(base.role || 'Executive Client'),
+        avatarInitials: String(base.avatarInitials || String(base.name || 'UC').split(/\s+/).map(x => x[0]).join('').slice(0,2).toUpperCase()),
+        age: safeNum(base.age, 35),
+        sex: base.sex === 'female' ? 'female' : 'male',
+        heightCm: safeNum(base.heightCm, 175),
+        weightKg: safeNum(base.weightKg, 75),
+        goalWeightKg: safeNum(base.goalWeightKg, safeNum(base.weightKg, 75)),
+        activityLevel: base.activityLevel || 'moderate',
+        dailySteps: safeNum(base.dailySteps, 7500),
+        trainingSessionsPerWeek: safeNum(base.trainingSessionsPerWeek, 3),
+        avgSessionMins: safeNum(base.avgSessionMins, 60),
+        restingHR: safeNum(base.restingHR, 60),
+        bpSystolic: safeNum(base.bpSystolic, 120),
+        bpDiastolic: safeNum(base.bpDiastolic, 80),
+        sleepHours: safeNum(base.sleepHours, 7),
+        sleepQuality: base.sleepQuality || 'Good',
+        stressScore: Math.max(0, Math.min(10, safeNum(base.stressScore, 5))),
+        hydrationLiters: safeNum(base.hydrationLiters, 2.5),
+        medicalNotes: String(base.medicalNotes || ''),
+        measurements: {
+          neck: safeNum(measurements.neck, 38),
+          waist: safeNum(measurements.waist, 85),
+          hip: safeNum(measurements.hip, 98)
+        },
+        // Optional measured body-fat percentage. Leave blank to use the
+        // circumference estimate instead.
+        bodyFatPct: base.bodyFatPct === '' || base.bodyFatPct === null || base.bodyFatPct === undefined
+          ? ''
+          : safeNum(base.bodyFatPct, 0),
+        weeklyTargetRateKg: safeNum(base.weeklyTargetRateKg, 0),
+        metabolicGoal: base.metabolicGoal || 'fat_loss',
+        calorieAdjustmentPct: safeNum(base.calorieAdjustmentPct, 0),
+        useKatchMcArdle: Boolean(base.useKatchMcArdle),
+        macroPreset: base.macroPreset || 'balanced',
+        customMacros: {
+          proteinPerKg: safeNum(base.customMacros?.proteinPerKg, 2.1),
+          fatPercent: safeNum(base.customMacros?.fatPercent, 28)
+        },
+        mealsPerDay: safeNum(base.mealsPerDay, 4),
+        weightLogs: Array.isArray(base.weightLogs) ? base.weightLogs.filter(x => x && x.date && Number.isFinite(Number(x.weight))) : [],
+        trainingSplit: {
+          templateName: String(split.templateName || 'Custom Coaching Split'),
+          daysPerWeek: safeNum(split.daysPerWeek, 3),
+          schedule: schedule.map(s => ({
+            day: String(s?.day || ''),
+            focus: String(s?.focus || ''),
+            exercises: String(s?.exercises || ''),
+            exerciseItems: Array.isArray(s?.exerciseItems) ? s.exerciseItems.map(x => ({ name:String(x?.name||''), sets:String(x?.sets||'3'), reps:String(x?.reps||'10'), weight:String(x?.weight||''), rest:String(x?.rest||'90 sec'), rir:String(x?.rir||'2'), notes:String(x?.notes||'') })) : [],
+            rpe: String(s?.rpe || ''),
+            warmup: String(s?.warmup || ''),
+            conditioning: String(s?.conditioning || ''),
+            recovery: String(s?.recovery || ''),
+            progression: String(s?.progression || '')
+          }))
+        },
+        assessments: {
+          squatPattern: Math.max(0, Math.min(10, safeNum(assessments.squatPattern, 0))),
+          hipHinge: Math.max(0, Math.min(10, safeNum(assessments.hipHinge, 0))),
+          horizontalPush: Math.max(0, Math.min(10, safeNum(assessments.horizontalPush, 0))),
+          horizontalPull: Math.max(0, Math.min(10, safeNum(assessments.horizontalPull, 0))),
+          overheadReach: Math.max(0, Math.min(10, safeNum(assessments.overheadReach, 0))),
+          singleLegCore: Math.max(0, Math.min(10, safeNum(assessments.singleLegCore, 0))),
+          coachNotes: String(assessments.coachNotes || ''),
+          consultationChecklist: Array.isArray(assessments.consultationChecklist) ? assessments.consultationChecklist.map(Number).filter(Number.isFinite) : [],
+          consultationNotes: assessments.consultationNotes && typeof assessments.consultationNotes === 'object' ? { ...assessments.consultationNotes } : {},
+          fitnessTest: {
+            rounds: Math.max(0, Math.min(5, safeNum(assessments.fitnessTest?.rounds, 0))),
+            date: String(assessments.fitnessTest?.date || ''),
+            notes: String(assessments.fitnessTest?.notes || '')
+          },
+          progressionReview: {
+            phase: String(assessments.progressionReview?.phase || 'Foundation'),
+            week: String(assessments.progressionReview?.week || 'Week 1 of 4'),
+            target: String(assessments.progressionReview?.target || ''),
+            recovery: String(assessments.progressionReview?.recovery || ''),
+            reviewDate: String(assessments.progressionReview?.reviewDate || '')
+          }
+        }
+      };
+    };
+
     // ============================================================================
     // MAIN APPLICATION COMPONENT
     // ============================================================================
     function App() {
       const [clients, setClients] = useState(() => {
         try {
-          const saved = localStorage.getItem('afitamine_clients_v3');
+          const saved = localStorage.getItem('afitamine_clients_v4');
           if (saved) {
             const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              return parsed.map(normalizeClientRecord);
+            }
           }
         } catch (e) {}
-        return INITIAL_CLIENTS;
+        return INITIAL_CLIENTS.map(normalizeClientRecord);
       });
 
       const [selectedClientId, setSelectedClientId] = useState(() => clients[0]?.id || 'client-1');
@@ -948,285 +1129,492 @@
       const [copiedBanner, setCopiedBanner] = useState(false);
 
       const handleExportPdfDossier = async () => {
-        const assessmentItems = [
-          { label: 'Bodyweight Squat', val: activeClient.assessments.squatPattern || 7 },
-          { label: 'Hip Hinge', val: activeClient.assessments.hipHinge || 7 },
-          { label: 'Horizontal Push', val: activeClient.assessments.horizontalPush || 7 },
-          { label: 'Horizontal Pull', val: activeClient.assessments.horizontalPull || 7 },
-          { label: 'Overhead Reach', val: activeClient.assessments.overheadReach || 7 },
-          { label: 'Single-Leg & Core', val: activeClient.assessments.singleLegCore || 7 }
-        ];
-
-        const escapeHtml = (str) =>
-          String(str ?? '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
-
-        const scheduleRows = activeClient.trainingSplit.schedule
-          .map(
-            (s) => `
-              <tr>
-                <td style="padding:7px 10px;border-bottom:1px solid #e4e4e7;font-weight:700;">${escapeHtml(s.day)}</td>
-                <td style="padding:7px 10px;border-bottom:1px solid #e4e4e7;">${escapeHtml(s.focus)}</td>
-                <td style="padding:7px 10px;border-bottom:1px solid #e4e4e7;color:#52525b;">${escapeHtml(s.exercises)}</td>
-                <td style="padding:7px 10px;border-bottom:1px solid #e4e4e7;font-family:monospace;text-align:right;">${escapeHtml(s.rpe)}</td>
-              </tr>
-            `
-          )
-          .join('');
-
-        const movementCards = assessmentItems
-          .map(
-            (it) => `
-              <div style="display:flex;justify-content:space-between;padding:7px 10px;border:1px solid #e4e4e7;border-radius:8px;font-size:12px;">
-                <span>${escapeHtml(it.label)}</span>
-                <strong>${it.val}/10</strong>
-              </div>
-            `
-          )
-          .join('');
-
-        const recentLogsRows = [...metrics.sortedLogs]
-          .reverse()
-          .slice(0, 6)
-          .map(
-            (log) => `
-              <tr>
-                <td style="padding:6px 10px;border-bottom:1px solid #e4e4e7;font-family:monospace;">${escapeHtml(log.date)}</td>
-                <td style="padding:6px 10px;border-bottom:1px solid #e4e4e7;font-family:monospace;font-weight:700;">${escapeHtml(log.weight)} kg</td>
-                <td style="padding:6px 10px;border-bottom:1px solid #e4e4e7;color:#52525b;">${escapeHtml(log.notes)}</td>
-              </tr>
-            `
-          )
-          .join('');
-
-        const dossierHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <title>A.FITAMINE Dossier — ${escapeHtml(activeClient.name)}</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111827; margin: 28px; line-height: 1.45; }
-    .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111827; padding-bottom: 14px; margin-bottom: 20px; }
-    .brand { font-size: 11px; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: #52525b; }
-    h1 { margin: 4px 0; font-size: 24px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 20px; }
-    .box { border: 1px solid #d4d4d8; border-radius: 10px; padding: 12px 14px; background: #fafafa; }
-    .label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #71717a; font-weight: 700; }
-    .val { font-size: 20px; font-weight: 800; margin-top: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .sub { font-size: 12px; color: #52525b; margin-top: 2px; }
-    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 10px 0; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    .notes { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #f4f4f5; font-size: 12px; }
-    @media print {
-      body { margin: 14px; }
-      .no-print { display: none; }
-    }
-  </style>
-</head>
-<body>
-  <div class="top">
-    <div>
-      <div class="brand">A.FITAMINE • COACHING AGENT EXECUTIVE DOSSIER</div>
-      <h1>${escapeHtml(activeClient.name)}</h1>
-      <div class="sub">${escapeHtml(activeClient.role)} • ${escapeHtml(activeClient.age)} yrs • ${escapeHtml(activeClient.heightCm)} cm • ${escapeHtml(activeClient.sex.toUpperCase())}</div>
-    </div>
-    <div style="text-align:right;font-size:12px;">
-      <div><strong>Current:</strong> ${escapeHtml(activeClient.weightKg)} kg</div>
-      <div><strong>Target:</strong> ${escapeHtml(activeClient.goalWeightKg)} kg</div>
-      <div><strong>Est. Date:</strong> ${escapeHtml(metrics.formattedTargetDate)}</div>
-    </div>
-  </div>
-
-  <div class="grid-4">
-    <div class="box">
-      <div class="label">BMI & Corridor</div>
-      <div class="val">${escapeHtml(metrics.bmi)}</div>
-      <div class="sub">${escapeHtml(metrics.bmiCategory)} (${escapeHtml(metrics.minHealthyWeight)}–${escapeHtml(metrics.maxHealthyWeight)} kg)</div>
-    </div>
-    <div class="box">
-      <div class="label">Body Fat (Neck/Waist/Hip)</div>
-      <div class="val">${escapeHtml(metrics.estimatedBf)}%</div>
-      <div class="sub">${escapeHtml(metrics.bfCategory)} • LBM ${escapeHtml(metrics.leanMassKg)} kg</div>
-    </div>
-    <div class="box">
-      <div class="label">Metabolic TDEE</div>
-      <div class="val">${escapeHtml(metrics.tdee)} kcal</div>
-      <div class="sub">BMR ${escapeHtml(metrics.bmr)} • NEAT ${escapeHtml(metrics.neat)} • TEA ${escapeHtml(metrics.tea)}</div>
-    </div>
-    <div class="box">
-      <div class="label">Daily Target Intake</div>
-      <div class="val">${escapeHtml(metrics.targetCalories)} kcal</div>
-      <div class="sub">${escapeHtml(metrics.proteinGrams)}g P • ${escapeHtml(metrics.carbGrams)}g C • ${escapeHtml(metrics.fatGrams)}g F</div>
-    </div>
-  </div>
-
-  <div class="grid-2">
-    <div class="box">
-      <h2>Clinical Vitals & Notes</h2>
-      <div class="sub"><strong>RHR:</strong> ${escapeHtml(activeClient.restingHR)} bpm • <strong>BP:</strong> ${escapeHtml(activeClient.bpSystolic)}/${escapeHtml(activeClient.bpDiastolic)} mmHg</div>
-      <div class="sub"><strong>Sleep:</strong> ${escapeHtml(activeClient.sleepHours)}h • <strong>Hydration:</strong> ${escapeHtml(activeClient.hydrationLiters)}L • <strong>Stress:</strong> ${escapeHtml(activeClient.stressScore)}/10</div>
-      <div class="notes"><strong>Medical / Orthopedic:</strong> ${escapeHtml(activeClient.medicalNotes)}</div>
-    </div>
-    <div class="box">
-      <h2>Recent Weight Check-Ins</h2>
-      <table>
-        <tbody>${recentLogsRows}</tbody>
-      </table>
-    </div>
-  </div>
-
-  <div class="box" style="margin-bottom:20px;">
-    <h2>Training Split — ${escapeHtml(activeClient.trainingSplit.templateName)} (${escapeHtml(activeClient.trainingSplit.daysPerWeek)} Days/Wk)</h2>
-    <table>
-      <tbody>${scheduleRows}</tbody>
-    </table>
-  </div>
-
-  <div class="box">
-    <h2>First-Session Basic Movement Screen</h2>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;">
-      ${movementCards}
-    </div>
-    <div class="notes"><strong>Coach Remarks:</strong> ${escapeHtml(activeClient.assessments.coachNotes)}</div>
-  </div>
-
-</body>
-</html>`;
-
-        // Build a self-contained PDF using the browser's native Blob download.
-        // This avoids html2canvas/jsPDF CDN failures and iframe rendering issues.
+        // Export the complete Executive Dossier directly. No section-selection
+        // prompt is shown, so the button works cleanly on tablets. The PDF
+        // design/layout below is unchanged.
+        const pdfSections = new Set(['snapshot','bio','recovery','weight','training','consultation','notes']);
         const exportButton = document.querySelector('[data-pdf-export]');
         if (exportButton) exportButton.disabled = true;
-        try {
-          const clean = (value) => String(value ?? '')
-            .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-            .replace(/[–—•·]/g, '-').replace(/[^\x20-\x7E]/g, '');
-          const wrap = (value, max = 88) => {
-            const words = clean(value).split(/\s+/);
-            const out = []; let line = '';
-            words.forEach((word) => {
-              if (!word) return;
-              if ((line + ' ' + word).trim().length > max && line) { out.push(line); line = word; }
-              else line = (line ? line + ' ' : '') + word;
-            });
-            if (line) out.push(line);
-            return out.length ? out : [''];
-          };
+
+        const safe = (v) => String(v ?? '').replace(/[^\x20-\x7E]/g, '');
+        const wrap = (value, max = 86) => {
+          const words = safe(value).split(/\s+/).filter(Boolean);
           const lines = [];
-          const add = (value = '') => wrap(value).forEach((line) => lines.push(line));
-          const section = (heading) => { lines.push(''); add(heading.toUpperCase()); add('-'.repeat(Math.min(heading.length, 72))); };
-
-          add('A.FITAMINE | COACHING AGENT EXECUTIVE DOSSIER');
-          add(activeClient.name);
-          add(`${activeClient.role} | Age ${activeClient.age} | ${activeClient.heightCm} cm | ${activeClient.sex}`);
-          add(`Generated: ${new Date().toLocaleDateString()}`);
-          section('Client Overview');
-          add(`Current weight: ${activeClient.weightKg} kg | Target weight: ${activeClient.goalWeightKg} kg`);
-          add(`Estimated target date: ${metrics.formattedTargetDate}`);
-          add(`BMI: ${metrics.bmi} (${metrics.bmiCategory}) | Healthy weight corridor: ${metrics.minHealthyWeight}-${metrics.maxHealthyWeight} kg`);
-          add(`Estimated body fat: ${metrics.estimatedBf}% (${metrics.bfCategory}) | Lean mass: ${metrics.leanMassKg} kg`);
-          section('Metabolic & Nutrition');
-          add(`BMR: ${metrics.bmr} kcal | TDEE: ${metrics.tdee} kcal | NEAT: ${metrics.neat} | TEA: ${metrics.tea}`);
-          add(`Daily calorie target: ${metrics.targetCalories} kcal`);
-          add(`Macros: Protein ${metrics.proteinGrams} g | Carbs ${metrics.carbGrams} g | Fat ${metrics.fatGrams} g`);
-          section('Clinical Vitals & Notes');
-          add(`Resting heart rate: ${activeClient.restingHR} bpm`);
-          add(`Blood pressure: ${activeClient.bpSystolic}/${activeClient.bpDiastolic} mmHg`);
-          add(`Sleep: ${activeClient.sleepHours} hours | Hydration: ${activeClient.hydrationLiters} L | Stress: ${activeClient.stressScore}/10`);
-          add(`Medical / orthopedic notes: ${activeClient.medicalNotes || 'None recorded'}`);
-          section('Recent Weight Check-ins');
-          [...metrics.sortedLogs].reverse().slice(0, 10).forEach((log) => add(`${log.date} | ${log.weight} kg | ${log.notes || ''}`));
-          section(`Training Split - ${activeClient.trainingSplit.templateName} (${activeClient.trainingSplit.daysPerWeek} days/week)`);
-          activeClient.trainingSplit.schedule.forEach((item) => {
-            add(`${item.day}: ${item.focus} | ${item.exercises} | RPE ${item.rpe}`);
+          let line = '';
+          words.forEach(word => {
+            if ((line + ' ' + word).trim().length > max && line) {
+              lines.push(line);
+              line = word;
+            } else {
+              line = (line ? line + ' ' : '') + word;
+            }
           });
-          section('First-Session Basic Movement Screen');
-          [
-            ['Bodyweight Squat', activeClient.assessments.squatPattern],
-            ['Hip Hinge', activeClient.assessments.hipHinge],
-            ['Horizontal Push', activeClient.assessments.horizontalPush],
-            ['Horizontal Pull', activeClient.assessments.horizontalPull],
-            ['Overhead Reach', activeClient.assessments.overheadReach],
-            ['Single-Leg & Core', activeClient.assessments.singleLegCore]
-          ].forEach(([label, value]) => add(`${label}: ${value ?? 'Not assessed'}/10`));
-          add(`Coach remarks: ${activeClient.assessments.coachNotes || 'None recorded'}`);
+          if (line) lines.push(line);
+          return lines.length ? lines : [''];
+        };
 
-          // A4 PDF pages, Helvetica text; all strings are sanitized to printable ASCII.
-          const pageLines = [];
-          for (let i = 0; i < lines.length; i += 52) pageLines.push(lines.slice(i, i + 52));
-          if (!pageLines.length) pageLines.push(['A.FITAMINE Client Dossier']);
-          const objects = [];
-          const pageObjectIds = [];
-          const fontId = 3 + pageLines.length * 2;
-          objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-          const kids = pageLines.map((_, i) => `${3 + i * 2} 0 R`).join(' ');
-          objects[2] = `<< /Type /Pages /Kids [${kids}] /Count ${pageLines.length} >>`;
-          pageLines.forEach((page, i) => {
-            const pageId = 3 + i * 2;
-            const contentId = pageId + 1;
-            pageObjectIds.push(pageId);
-            let stream = 'BT\n/F1 9 Tf\n48 794 Td\n13 TL\n';
-            page.forEach((line, lineIndex) => {
-              const safe = clean(line).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
-              if (lineIndex === 0 && i === 0) stream += '/F1 15 Tf\n';
-              else if (lineIndex === 1 && i === 0) stream += '/F1 12 Tf\n';
-              else if (line.trim() && line === line.toUpperCase() && line.length < 80) stream += '/F1 10 Tf\n';
-              else stream += '/F1 9 Tf\n';
-              stream += `(${safe}) Tj\nT*\n`;
-            });
-            stream += 'ET';
-            objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${contentId} 0 R >>`;
-            objects[contentId] = `<< /Length ${new TextEncoder().encode(stream).length} >>\nstream\n${stream}\nendstream`;
-          });
-          objects[fontId] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
-          let pdfText = '%PDF-1.4\n%AFITAMINE\n';
-          const offsets = [0];
-          for (let i = 1; i < objects.length; i++) {
-            offsets[i] = new TextEncoder().encode(pdfText).length;
-            pdfText += `${i} 0 obj\n${objects[i]}\nendobj\n`;
+        try {
+          if (!window.jspdf || !window.jspdf.jsPDF) {
+            throw new Error('PDF engine did not load. Please reload the app and try again.');
           }
-          const xrefOffset = new TextEncoder().encode(pdfText).length;
-          pdfText += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
-          for (let i = 1; i < objects.length; i++) pdfText += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
-          pdfText += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
 
-          const pdfBlob = new Blob([pdfText], { type: 'application/pdf' });
-          const blobUrl = URL.createObjectURL(pdfBlob);
-          const link = document.createElement('a');
-          const safeName = clean(activeClient.name).replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'Client';
-          link.href = blobUrl;
-          link.download = `AFITAMINE_${safeName}_Dossier.pdf`;
-          link.style.display = 'none';
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
-        } catch (error) {
-          const oldNotice = document.getElementById('pdf-export-error');
-          if (oldNotice) oldNotice.remove();
-          const notice = document.createElement('div');
-          notice.id = 'pdf-export-error';
-          notice.textContent = `PDF export failed: ${error.message || 'Unknown error'}`;
-          notice.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:99999;max-width:420px;padding:12px 16px;border-radius:10px;background:#7f1d1d;color:white;font:600 13px sans-serif;box-shadow:0 8px 30px #0005;';
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4', compress: true });
+
+          const W = 595.28, H = 841.89;
+          const C = {
+            bg: [5, 5, 7], card: [12, 12, 16], card2: [16, 16, 22],
+            line: [38, 38, 47], text: [245, 245, 247], muted: [154, 154, 164],
+            pink: [255, 90, 111], emerald: [52, 211, 153], cyan: [103, 232, 249],
+            amber: [251, 191, 36], violet: [167, 139, 250], red: [255, 77, 95]
+          };
+
+          const setFill = c => doc.setFillColor(...c);
+          const setText = c => doc.setTextColor(...c);
+          const setDraw = c => doc.setDrawColor(...c);
+
+          const bg = () => { setFill(C.bg); doc.rect(0, 0, W, H, 'F'); doc.setFillColor(...C.pink); doc.rect(0, 0, W, 7, 'F'); };
+          const footer = (pageNo, label='CONFIDENTIAL COACHING DOCUMENT') => {
+            setText(C.muted); doc.setFont('helvetica','bold'); doc.setFontSize(7);
+            doc.text(`A.FITAMINE  •  ${label}`, 42, H-28);
+            doc.text(String(pageNo).padStart(2,'0'), W-42, H-28, {align:'right'});
+          };
+          const card = (x,y,w,h,fill=C.card) => {
+            setFill(fill); doc.roundedRect(x,y,w,h,8,8,'F');
+            setDraw(C.line); doc.setLineWidth(.6); doc.roundedRect(x,y,w,h,8,8,'S');
+          };
+          const txt = (x,y,s,size=9,color=C.text,bold=false,opts={}) => {
+            setText(color); doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size);
+            doc.text(safe(s),x,y,opts);
+          };
+          const para = (x,y,s,size=8,color=C.muted,max=82,leading=11) => {
+            const lines = wrap(s,max);
+            lines.forEach((l,i)=>txt(x,y-i*leading,l,size,color,false));
+            return y-lines.length*leading;
+          };
+          const section = (num,title,y) => {
+            txt(42,y,num,8,C.pink,true);
+            txt(60,y,title.toUpperCase(),11,C.text,true);
+            setDraw(C.line); doc.setLineWidth(.5); doc.line(42,y+8,W-42,y+8);
+            return y+28;
+          };
+          const pill = (x,y,label,color) => {
+            const w=Math.max(52,label.length*5.1+18);
+            setFill(color); doc.roundedRect(x,y-12,w,17,8,8,'F');
+            txt(x+9,y,label,7,C.bg,true); return w;
+          };
+          const scoreColor = v => v>=9?C.emerald:v>=7?C.cyan:v>=5?C.amber:C.red;
+          const scoreBar = (x,y,w,v) => {
+            setFill(C.line); doc.roundedRect(x,y,w,6,3,3,'F');
+            if(v>0){setFill(scoreColor(v)); doc.roundedRect(x,y,w*Math.min(10,v)/10,6,3,3,'F');}
+          };
+          const metric = (x,y,w,label,value,sub,accent) => {
+            card(x,y,w,72);
+            setFill(accent); doc.rect(x,y,w,5,'F');
+            txt(x+11,y+20,label.toUpperCase(),7,C.muted,true);
+            txt(x+11,y+46,value,17,C.text,true);
+            txt(x+11,y+61,sub,7,C.muted,false);
+          };
+
+
+
+          const consultationGroups = [
+            { title:'Goals, Motivation & Past Experience', items:[
+              'What brings you in right now, and what is your main goal for training?',
+              'If we check in 8–12 weeks from now, what changes would make you feel like this was a success?',
+              'Why does reaching this goal matter to you at this point in your life?',
+              'What types of exercise or physical activities have you enjoyed in the past—and what have you disliked?',
+              'What usually gets in the way when you try to stay consistent with workouts or healthy habits?'
+            ]},
+            { title:'Health, Safety & Movement Comfort', items:[
+              'Have you completed the PAR-Q+ screening, and has a healthcare provider ever placed restrictions on your physical activity?',
+              'Do you have any past or current injuries, joint stiffness, or surgeries we should keep in mind?',
+              'Are there any specific movements or positions that trigger discomfort or pain right now?',
+              'Are you taking any medications or managing health conditions that affect how we plan your sessions?'
+            ]},
+            { title:'Daily Routine, Time & Support', items:[
+              'What does a typical workday look like for you (sitting, standing, commuting, travel)?',
+              'How many days per week and how many minutes per session can you realistically commit right now?',
+              'Where will you be training (gym, home, outdoors), and what equipment do you have access to?',
+              'Roughly how many hours of sleep do you usually get per night, and how would you rate your stress and energy lately?',
+              'How do you prefer to be coached—direct cues, gentle accountability, lots of explanation, or keeping things simple?'
+            ]}
+          ];
+
+          // PAGE 1 — client-facing cover / executive snapshot.
+          bg();
+          txt(42,42,'A.FITAMINE',18,C.text,true);
+          txt(42,59,'COACHING AGENT  /  CLIENT EXECUTIVE DOSSIER',7,C.muted,true);
+          txt(W-42,44,new Date().toLocaleDateString('en-US'),7,C.muted,false,{align:'right'});
+          txt(42,105,activeClient.name,29,C.text,true);
+          txt(42,126,`${activeClient.role}  /  ${activeClient.age} yrs  /  ${activeClient.heightCm} cm  /  ${String(activeClient.sex).toUpperCase()}`,9,C.muted);
+          const signal = typeof getCoachingDecision === 'function' ? getCoachingDecision(activeClient, metrics) : null;
+          pill(42,151,signal?.status || 'COACHING REVIEW',signal?.status==='PROGRESS'?C.emerald:signal?.status==='REVIEW'?C.amber:C.cyan);
+
+          txt(42,184,'CURRENT',7,C.muted,true); txt(42,207,`${activeClient.weightKg} kg`,23,C.text,true);
+          txt(180,184,'TARGET',7,C.muted,true); txt(180,207,`${activeClient.goalWeightKg} kg`,18,C.emerald,true);
+          txt(300,184,'TARGET DATE',7,C.muted,true); txt(300,207,metrics.formattedTargetDate,12,C.text,true);
+
+          metric(42,240,120,'BMI',String(metrics.bmi),String(metrics.bmiCategory),C.cyan);
+          metric(174,240,120,'Body Fat',`${metrics.estimatedBf}%`,metrics.bodyFatSource,C.violet);
+          metric(306,240,120,'Daily Target',`${metrics.targetCalories}`,`${metrics.proteinGrams}g protein`,C.amber);
+          const fitnessRounds = Number(activeClient.assessments?.fitnessTest?.rounds || 0);
+          const fitnessRating = fitnessRounds >= 5 ? 'Great' : fitnessRounds === 4 ? 'Very Good' : fitnessRounds === 3 ? 'Good' : fitnessRounds > 0 ? 'Below rating threshold' : 'Not recorded';
+
+          let y=350; y=section('01','Coaching Snapshot',y);
+          card(42,y,511,105);
+          txt(56,y+24,'WHAT THE DATA SAYS',8,C.pink,true);
+          para(56,y+44,signal?.reason || `Current body weight is ${activeClient.weightKg} kg with a target of ${activeClient.goalWeightKg} kg.`,9,C.text,76,13);
+          txt(56,y+88,'NEXT COACHING FOCUS',8,C.muted,true);
+          const focus=fitnessRounds >= 3 ? 'Maintain pacing and clean technique.' : 'Build repeatable conditioning and endurance.';
+          txt(180,y+88,focus,8,C.text,true);
+
+          y+=133;
+          footer(1);
+
+          // PAGE 2 — biometrics, nutrition, recovery and trend.
+          if (['bio','recovery','weight'].some(k=>pdfSections.has(k))) { doc.addPage(); bg(); txt(42,42,'A.FITAMINE',14,C.text,true); txt(W-42,44,'02',7,C.muted,true,{align:'right'});
+          if (pdfSections.has('bio')) { y=78; y=section('03','Body Composition & Metabolic Profile',y);
+          metric(42,y,160,'BMI',String(metrics.bmi),String(metrics.bmiCategory),C.cyan);
+          metric(217,y,160,'Body Fat',`${metrics.estimatedBf}%`,metrics.bodyFatSource,C.violet);
+          metric(392,y,161,'Lean Mass',`${metrics.leanMassKg} kg`,`Fat mass ${metrics.fatMassKg} kg`,C.emerald);
+          y+=98;
+          card(42,y,511,88); txt(56,y+24,'METABOLIC ENGINE',8,C.pink,true);
+          txt(56,y+47,`BMR ${metrics.bmr} kcal`,9,C.text,true);
+          txt(180,y+47,`TDEE ${metrics.tdee} kcal`,9,C.text,true);
+          txt(310,y+47,`Daily target ${metrics.targetCalories} kcal`,9,C.text,true);
+          para(56,y+68,`Protein ${metrics.proteinGrams}g  /  Carbs ${metrics.carbGrams}g  /  Fat ${metrics.fatGrams}g  /  Hydration ${metrics.waterTargetLiters}L`,8,C.muted,82,11);
+
+          }
+          if (pdfSections.has('recovery')) { y=78; y=section('04','Recovery & Readiness',y);
+          const sleepOk=Number(activeClient.sleepHours)>=7 && Number(activeClient.sleepHours)<=9;
+          metric(42,y,160,'Sleep',`${activeClient.sleepHours} h`,sleepOk?'Within normal range':'Below / above normal range',sleepOk?C.emerald:C.red);
+          metric(217,y,160,'Stress',`${activeClient.stressScore}/10`,'Self-reported',C.amber);
+          metric(392,y,161,'Hydration',`${activeClient.hydrationLiters} L`,'Daily baseline',C.emerald);
+          y+=98; card(42,y,511,88); txt(56,y+24,'COACHING NOTE',8,C.pink,true); para(56,y+44,activeClient.medicalNotes||'No medical or orthopedic notes recorded.',8,C.text,82,11);
+
+          }
+          if (pdfSections.has('weight')) { y=78; y=section('05','Weight Trend',y);
+          card(42,y,511,175);
+          const trend=[...(metrics.sortedLogs||[])].slice(-8);
+          if(trend.length>=2){
+            const vals=trend.map(l=>Number(l.weight)||0), min=Math.min(...vals), max=Math.max(...vals), span=Math.max(1,max-min);
+            const gx=70,gy=y+146,gw=450,gh=95;
+            setDraw(C.line); doc.setLineWidth(.6); doc.line(gx,gy,gx+gw,gy); doc.line(gx,gy-gh,gx,gy);
+            trend.forEach((l,i)=>{
+              const x=gx+i/(trend.length-1)*gw, yy=gy-((Number(l.weight)-min)/span)*gh;
+              setFill(C.pink); doc.circle(x,yy,2.7,'F');
+              if(i){const px=gx+(i-1)/(trend.length-1)*gw, py=gy-((Number(trend[i-1].weight)-min)/span)*gh; setDraw(C.pink); doc.setLineWidth(1.5); doc.line(px,py,x,yy);}
+              txt(x,gy+14,String(l.date||'').slice(5),6,C.muted,false,{align:'center'});
+            });
+            txt(gx,gy-gh-10,`${max.toFixed(1)} kg`,6,C.muted); txt(gx,gy+30,`${min.toFixed(1)} kg`,6,C.muted);
+          } else {
+            txt(56,y+78,'Add at least two weight-log entries to display the trend.',8,C.muted);
+          }
+          } footer(2);
+          }
+
+          // Training plan is included only when selected in the PDF options.
+          if (pdfSections.has('training')) {
+          doc.addPage(); bg(); txt(42,42,'A.FITAMINE',14,C.text,true); txt(W-42,44,'04',7,C.muted,true,{align:'right'});
+          y=78; y=section('07',`Training Architecture / ${activeClient.trainingSplit?.templateName || 'Custom Split'}`,y);
+          (activeClient.trainingSplit?.schedule||[]).forEach((slot,i)=>{
+            const h=68, cy=y;
+            if(cy+h>H-55) { footer(4,'TRAINING PLAN'); doc.addPage(); bg(); txt(42,42,'A.FITAMINE',14,C.text,true); txt(W-42,44,'04',7,C.muted,true,{align:'right'}); y=78; }
+            card(42,y,511,h);
+            txt(56,y+21,String(slot.day||''),8,C.pink,true);
+            txt(120,y+21,String(slot.focus||''),9,C.text,true);
+            txt(W-56,y+21,String(slot.rpe||''),7,C.amber,true,{align:'right'});
+            para(56,y+42,String(slot.exercises||''),7,C.muted,92,9);
+            y+=h+10;
+          });
+          footer(4,'TRAINING PLAN');
+          }
+
+          // PAGE 5+ — consultation notes.
+          const renderNotePages = (title, groups, noteKey, pageLabel) => {
+            doc.addPage(); bg(); txt(42,42,'A.FITAMINE',14,C.text,true); txt(W-42,44,pageLabel,7,C.muted,true,{align:'right'});
+            let cy=78; cy=section(pageLabel==='05'?'08':'09',title,cy);
+            let itemIndex=0;
+            groups.forEach(group=>{
+              txt(42,cy,group.title.toUpperCase(),8,C.violet,true); cy+=20;
+              group.items.forEach(q=>{
+                const note=activeClient.assessments?.[noteKey]?.[itemIndex]||'';
+                const lines=wrap(q,76), noteLines=wrap(note||'No note recorded.',76);
+                const h=42+lines.length*9+noteLines.length*9;
+                if(cy+h>H-52){
+                  footer(Number(pageLabel),'CONTINUED');
+                  doc.addPage(); bg(); txt(42,42,'A.FITAMINE',14,C.text,true); txt(W-42,44,pageLabel,7,C.muted,true,{align:'right'});
+                  cy=78; cy=section(pageLabel==='05'?'08':'09',`${title} / Continued`,cy);
+                }
+                card(42,cy,511,h);
+                txt(56,cy+18,`${itemIndex+1}`,7,C.pink,true);
+                lines.forEach((l,i)=>txt(74,cy+18+i*9,l,7,C.text));
+                const ny=cy+18+lines.length*9+6;
+                txt(56,ny,'NOTE',6,C.pink,true);
+                noteLines.forEach((l,i)=>txt(74,ny+i*9,l,7,note?C.muted:C.line));
+                cy+=h+8; itemIndex++;
+              });
+              cy+=5;
+            });
+            footer(Number(pageLabel),title.toUpperCase());
+          };
+
+          if (pdfSections.has('consultation')) {
+            doc.addPage(); bg(); txt(42,42,'A.FITAMINE',14,C.text,true); txt(W-42,44,'06',7,C.muted,true,{align:'right'});
+            let fy=78; fy=section('08','First Assessment Fitness Test',fy);
+            const ft=activeClient.assessments?.fitnessTest || {}; const rounds=Number(ft.rounds||0);
+            const rating=rounds>=5?'Great':rounds===4?'Very Good':rounds===3?'Good':rounds>0?'Below rating threshold':'Not recorded';
+            card(42,fy,511,68); txt(56,fy+24,`${rounds}/5 ROUNDS`,18,C.emerald,true); txt(210,fy+24,rating.toUpperCase(),10,C.text,true); txt(56,fy+48,`Assessment date: ${ft.date || 'Not recorded'}`,8,C.muted); fy+=84;
+            const testRows=[['10 bodyweight squats','10 reps'],['10 push-ups','10 reps'],['10 crunches','10 reps'],['10 burpees','10 reps'],['Mountain climbers','30 seconds'],['Plank','30 seconds']];
+            testRows.forEach((row,i)=>{card(42,fy,511,31,i%2?C.card:C.card2);txt(56,fy+20,row[0],8,C.text,true);txt(530,fy+20,row[1],8,C.muted,false,{align:'right'});fy+=38;});
+            if(String(ft.notes||'').trim()){fy+=6;card(42,fy,511,Math.max(48,wrap(ft.notes,88).length*11+26));txt(56,fy+17,'COACH OBSERVATIONS',7,C.pink,true);para(56,fy+34,ft.notes,8,C.text,88,11);}
+            footer(6,'FIRST ASSESSMENT FITNESS TEST');
+            renderNotePages('Consultation Notes',consultationGroups,'consultationNotes','05');
+          }
+
+          // Detailed biometric reference.
+          if (pdfSections.has('bio')) { doc.addPage(); bg(); txt(42,42,'A.FITAMINE',14,C.text,true); txt(W-42,44,'07',7,C.muted,true,{align:'right'});
+          y=78; y=section('10','Complete Biometrics & Health Reference',y);
+          const whtrPdf = Number(activeClient.measurements?.waist || 0) / Math.max(1, Number(activeClient.heightCm || 1));
+          const healthRows = [
+            ['BMI',`${metrics.bmi} · ${metrics.bmiCategory}`,'18.5–24.9',metrics.bmi>=18.5&&metrics.bmi<25],
+            ['Body fat',`${metrics.estimatedBf}% · ${metrics.bfCategory}`,activeClient.sex==='male'?'6–24% reference bands':'14–31% reference bands',['Athletic','Fitness','Average'].includes(metrics.bfCategory)],
+            ['Resting heart rate',`${activeClient.restingHR} bpm`,'60–100 bpm',activeClient.restingHR>=60&&activeClient.restingHR<=100],
+            ['Blood pressure',`${activeClient.bpSystolic}/${activeClient.bpDiastolic} mmHg`,'Below 120/80 mmHg',activeClient.bpSystolic<120&&activeClient.bpDiastolic<80],
+            ['Waist-to-height ratio',whtrPdf.toFixed(2),'Below 0.50',whtrPdf<0.5],
+            ['Sleep',`${activeClient.sleepHours} hours`,'7–9 hours',activeClient.sleepHours>=7&&activeClient.sleepHours<=9]
+          ];
+          healthRows.forEach((r,i)=>{
+            const yy=y+i*48, ok=r[3], tone=ok?C.emerald:C.red;
+            card(42,yy,511,40,ok?[8,31,25]:[42,15,21]);
+            setFill(tone); doc.roundedRect(42,yy,5,40,2,2,'F');
+            txt(56,yy+15,r[0],8,C.text,true); txt(260,yy+15,r[1],8,tone,true);
+            txt(260,yy+29,`Reference: ${r[2]}`,6,C.muted);
+            pill(455,yy+24,ok?'WITHIN RANGE':'OUT OF RANGE',tone);
+          });
+          y+=healthRows.length*48+18;
+          y=section('11','Anthropometrics & Body Composition',y);
+          const compRows=[
+            ['Height / weight / target',`${activeClient.heightCm} cm  /  ${activeClient.weightKg} kg  /  ${activeClient.goalWeightKg} kg`],
+            ['Healthy weight corridor',`${metrics.minHealthyWeight}–${metrics.maxHealthyWeight} kg`],
+            ['Neck / waist / hip',`${activeClient.measurements.neck} / ${activeClient.measurements.waist} / ${activeClient.measurements.hip} cm`],
+            ['Lean mass / fat mass',`${metrics.leanMassKg} kg / ${metrics.fatMassKg} kg`],
+            ['Body-fat method',metrics.bodyFatSource]
+          ];
+          compRows.forEach((r,i)=>{txt(48,y+i*17,r[0],7,C.muted,true);txt(220,y+i*17,r[1],8,C.text);});
+          y+=compRows.length*17+18;
+          y=section('12','Metabolic Engine & Precision Macros',y);
+          const metabolicRows=[
+            ['Calculation method',activeClient.useKatchMcArdle?'Katch–McArdle':'Mifflin–St Jeor'],
+            ['BMR / NEAT / TEA / TEF',`${metrics.bmr} / ${metrics.neat} / ${metrics.tea} / ${metrics.tef} kcal`],
+            ['TDEE / calorie target',`${metrics.tdee} / ${metrics.targetCalories} kcal`],
+            ['Protein',`${metrics.proteinGrams} g (${metrics.proteinPct}%)`],
+            ['Carbohydrates',`${metrics.carbGrams} g (${metrics.carbPct}%)`],
+            ['Fat',`${metrics.fatGrams} g (${metrics.fatPct}%)`],
+            ['Fibre / hydration target',`${metrics.fiberGrams} g / ${metrics.waterTargetLiters} L`],
+            ['Macro preset / meals',`${activeClient.macroPreset} / ${metrics.mealsPerDay} meals per day`],
+            ['Activity / steps / training',`${activeClient.activityLevel} / ${activeClient.dailySteps} steps / ${activeClient.trainingSessionsPerWeek} sessions × ${activeClient.avgSessionMins} min`],
+            ['Goal projection',`${metrics.goalDeltaKg>0?'+':''}${metrics.goalDeltaKg} kg · ${metrics.weeksToGoal} weeks · ${metrics.formattedTargetDate}`],
+            ['Weight target rate',`${activeClient.weeklyTargetRateKg} kg/week`],
+            ['Recovery self-report',`${activeClient.sleepQuality || 'Quality not set'} sleep quality · stress ${activeClient.stressScore}/10 · hydration ${activeClient.hydrationLiters} L/day`]
+          ];
+          metabolicRows.forEach((r,i)=>{txt(48,y+i*16,r[0],7,C.muted,true);txt(220,y+i*16,r[1],7,C.text);});
+          footer(7,'BIOMETRICS & METABOLIC PROFILE'); }
+
+          // Progress history and coach notes are independently selectable.
+          if (pdfSections.has('weight') || pdfSections.has('training') || pdfSections.has('notes')) { doc.addPage(); bg(); txt(42,42,'A.FITAMINE',14,C.text,true); txt(W-42,44,'08',7,C.muted,true,{align:'right'});
+          if (pdfSections.has('weight')) { y=78; y=section('13','Longitudinal Weight Progress',y);
+          txt(48,y,`Change from first check-in: ${metrics.totalWeightChange>0?'+':''}${metrics.totalWeightChange} kg`,8,C.text,true);
+          txt(300,y,`Weekly velocity: ${metrics.weeklyVelocity} kg/week`,8,C.text,true); y+=20;
+          const pdfLogs=[...(metrics.sortedLogs||[])];
+          if(pdfLogs.length){
+            pdfLogs.slice(-18).forEach((log,i)=>{
+              if(y>H-90){footer(8,'WEIGHT HISTORY CONTINUED');doc.addPage();bg();txt(42,42,'A.FITAMINE',14,C.text,true);y=78;}
+              card(42,y,511,30,i%2?C.card:C.card2);
+              txt(54,y+19,String(log.date||''),7,C.muted,true);
+              txt(180,y+19,`${log.weight} kg`,8,C.text,true);
+              txt(255,y+19,String(log.notes||'No note recorded').slice(0,66),7,C.muted);
+              y+=36;
+            });
+          } else {txt(48,y,'No weight log entries recorded.',8,C.muted);y+=18;}
+          }
+          if (pdfSections.has('training')) { y=78; y=section('14','Training Architecture',y);
+          txt(48,y,`${activeClient.trainingSplit?.templateName||'Custom Split'}  /  ${activeClient.trainingSplit?.daysPerWeek||0} planned days per week`,8,C.pink,true); y+=20;
+          (activeClient.trainingSplit?.schedule||[]).forEach(slot=>{
+            const desc=wrap(`${slot.day} · ${slot.focus} · ${slot.rpe||''} · ${slot.exercises||''}`,92);
+            const h=24+desc.length*10;
+            if(y+h>H-55){footer(8,'TRAINING PLAN CONTINUED');doc.addPage();bg();txt(42,42,'A.FITAMINE',14,C.text,true);y=78;}
+            card(42,y,511,h);
+            desc.forEach((line,i)=>txt(54,y+17+i*10,line,7,i===0?C.text:C.muted,i===0));
+            y+=h+7;
+          });
+          }
+          if (pdfSections.has('notes')) { y+=8;
+          if(y>H-180){footer(8,'ASSESSMENT NOTES CONTINUED');doc.addPage();bg();txt(42,42,'A.FITAMINE',14,C.text,true);y=78;}
+          y=section('15','Assessment, Intake & Coach Notes',y);
+          const checklistLine=`Consultation checklist: ${(activeClient.assessments?.consultationChecklist||[]).length}/14`;
+          para(48,y,checklistLine,8,C.text,92,11); y-=12;
+          const noteBlocks=[
+            ['Medical / orthopedic notes',activeClient.medicalNotes],
+            ['Coach remarks',activeClient.assessments?.coachNotes],
+            ['Training phase',activeClient.assessments?.progressionReview?.phase],
+            ['Mesocycle / week',activeClient.assessments?.progressionReview?.week],
+            ['Progression targets',activeClient.assessments?.progressionReview?.target],
+            ['Recovery & review notes',activeClient.assessments?.progressionReview?.recovery],
+            ['Next review date',activeClient.assessments?.progressionReview?.reviewDate],
+            ...Object.entries(activeClient.assessments?.consultationNotes||{}).filter(([,v])=>String(v||'').trim()).map(([k,v])=>[`Consultation response ${Number(k)+1}`,v]),
+          ].filter(([,v])=>String(v||'').trim());
+          noteBlocks.forEach(([label,value])=>{
+            const lines=wrap(`${label}: ${value}`,90), h=14+lines.length*10;
+            if(y+h>H-50){footer(8,'COACH NOTES CONTINUED');doc.addPage();bg();txt(42,42,'A.FITAMINE',14,C.text,true);y=78;}
+            card(42,y,511,h);
+            lines.forEach((line,i)=>txt(54,y+16+i*10,line,7,i===0?C.violet:C.text,i===0));
+            y+=h+6;
+          });
+          footer(8,'TRAINING & COACHING RECORD'); }
+          }
+
+          const safeName=safe(activeClient.name).replace(/[^a-z0-9_-]+/gi,'_').replace(/^_+|_+$/g,'')||'Client';
+          const fileName = `AFITAMINE_${safeName}_Dossier.pdf`;
+          // Explicit browser download: on Android/tablet Chrome this places the
+          // PDF in the normal Downloads location; on iPad/Safari it uses the
+          // browser's standard download flow. The PDF content and page design
+          // are generated exactly as above.
+          const pdfBlob = doc.output('blob');
+          const downloadUrl = URL.createObjectURL(pdfBlob);
+          const downloadLink = document.createElement('a');
+          downloadLink.href = downloadUrl;
+          downloadLink.download = fileName;
+          downloadLink.style.display = 'none';
+          document.body.appendChild(downloadLink);
+          downloadLink.click();
+          setTimeout(() => {
+            downloadLink.remove();
+            URL.revokeObjectURL(downloadUrl);
+          }, 1500);
+        } catch(error) {
+          const old=document.getElementById('pdf-export-error'); if(old) old.remove();
+          const notice=document.createElement('div');
+          notice.id='pdf-export-error';
+          notice.textContent=`PDF export failed: ${error.message || 'Unknown error'}`;
+          notice.style.cssText='position:fixed;bottom:20px;right:20px;z-index:99999;max-width:460px;padding:13px 16px;border-radius:12px;background:#7f1d1d;color:white;font:600 13px sans-serif;box-shadow:0 10px 35px rgba(0,0,0,.35);';
           document.body.appendChild(notice);
-          setTimeout(() => notice.remove(), 7000);
+          setTimeout(()=>notice.remove(),8000);
         } finally {
-          if (exportButton) exportButton.disabled = false;
+          if(exportButton) exportButton.disabled=false;
         }
       };
 
+      const handleExportWorkoutPdf = () => {
+        try {
+          if (!window.jspdf || !window.jspdf.jsPDF) throw new Error('PDF engine did not load. Please reload the app and try again.');
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4', compress: true });
+          const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+          const margin = 42, lineH = 13;
+          const safe = (v) => String(v ?? '').replace(/[^\x20-\x7E]/g, '');
+          const clientName = safe(activeClient?.name || 'Client');
+          let y = 54;
+          const pageHeader = () => {
+            doc.setFillColor(8, 10, 16); doc.rect(0, 0, W, H, 'F');
+            doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.text('A.FITAMINE', margin, 34);
+            doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(160,170,185); doc.text('WEEKLY WORKOUT SPLIT', W-margin, 34, {align:'right'});
+            y = 62;
+          };
+          const ensure = (h=30) => { if (y+h > H-48) { doc.addPage(); pageHeader(); } };
+          const label = (t, size=9, color=[210,220,235], bold=false) => { doc.setFont('helvetica',bold?'bold':'normal'); doc.setFontSize(size); doc.setTextColor(...color); doc.text(safe(t), margin, y); y += lineH; };
+          const block = (heading, value) => {
+            if (!String(value || '').trim()) return;
+            const lines = doc.splitTextToSize(safe(value), W-margin*2-18);
+            ensure(26 + lines.length*11);
+            doc.setFillColor(18,22,31); doc.setDrawColor(55,65,81); doc.roundedRect(margin,y-10,W-margin*2,22+lines.length*11,7,7,'FD');
+            doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(110,210,225); doc.text(safe(heading).toUpperCase(),margin+10,y+3);
+            doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(245,247,250); doc.text(lines,margin+10,y+17);
+            y += 30 + lines.length*11;
+          };
+          pageHeader();
+          label(clientName,16,[255,255,255],true);
+          label(activeClient.trainingSplit?.templateName || 'Custom Weekly Split',11,[80,220,235],true);
+          label(`${activeClient.trainingSplit?.daysPerWeek || 0} planned days per week · Generated ${new Date().toLocaleDateString()}`,8,[160,170,185]);
+          y += 8;
+          (activeClient.trainingSplit?.schedule || []).forEach((slot, idx) => {
+            ensure(95);
+            doc.setFillColor(20,25,35); doc.setDrawColor(65,78,95); doc.roundedRect(margin,y-10,W-margin*2,32,8,8,'FD');
+            doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(255,255,255); doc.text(safe(`${slot.day || `Day ${idx+1}`}  ·  ${slot.focus || 'Session focus not set'}`),margin+10,y+9);
+            doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(250,190,90); doc.text(safe(slot.rpe || ''),W-margin-10,y+9,{align:'right'});
+            y += 34;
+            block('Workout overview / conditioning',slot.exercises);
+            block('Warm-up & preparation',slot.warmup);
+            block('Cardio / conditioning',slot.conditioning);
+            block('Recovery & mobility',slot.recovery);
+            block('Weekly progression target',slot.progression);
+            (slot.exerciseItems || []).forEach((ex,i) => block(`Exercise ${i+1}: ${ex.name || 'Unnamed exercise'}`,`Sets: ${ex.sets || '—'}   Reps: ${ex.reps || '—'}   Load: ${ex.weight || '—'}   Rest: ${ex.rest || '—'}   RIR: ${ex.rir || '—'}${ex.notes ? `\nCoaching cues: ${ex.notes}` : ''}`));
+            y += 7;
+          });
+          const total = doc.getNumberOfPages();
+          for(let i=1;i<=total;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(130,140,155);doc.text(`A.FITAMINE · ${clientName} · Page ${i} of ${total}`,W/2,H-22,{align:'center'});}
+          const safeName=clientName.replace(/[^a-z0-9_-]+/gi,'_').replace(/^_+|_+$/g,'')||'Client';
+          doc.save(`AFITAMINE_${safeName}_Weekly_Workout_Split.pdf`);
+        } catch(error) { alert(`Workout PDF export failed: ${error.message || 'Unknown error'}`); }
+      };
+
+      const handleExportClientBlueprint = () => {
+        const escapeHtml = (str) => String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        const logs = [...metrics.sortedLogs].sort((a,b) => new Date(a.date) - new Date(b.date));
+        const maxWeight = logs.length ? Math.max(...logs.map(l => Number(l.weight))) : Number(activeClient.weightKg || 0);
+        const minWeight = logs.length ? Math.min(...logs.map(l => Number(l.weight))) : Number(activeClient.weightKg || 0);
+        const range = Math.max(1, maxWeight - minWeight);
+        const weightPoints = logs.map(l => {
+          const x = logs.length <= 1 ? 50 : (logs.indexOf(l)/(logs.length-1))*100;
+          const y = 12 + ((Number(l.weight)-minWeight)/range)*76;
+          return `${x.toFixed(1)},${(100-y).toFixed(1)}`;
+        }).join(' ');
+        const weightChange = Number(metrics.totalWeightChange || 0);
+        const weightDirection = weightChange < 0 ? 'down' : weightChange > 0 ? 'up' : 'stable';
+        const analysis = weightDirection === 'down'
+          ? `Your weight trend is moving in the intended direction. The priority now is to keep the rate sustainable while protecting training performance.`
+          : weightDirection === 'up'
+          ? `Your current trend is moving upward. We will use the next check-ins to confirm whether this reflects the intended phase or requires an adjustment.`
+          : `Your current weight is stable. The next phase will focus on improving consistency and creating a clear trend toward your target.`;
+        const nextFocus = [];
+        if ((activeClient.assessments?.hipHinge || 7) < 7) nextFocus.push('hip hinge quality');
+        if ((activeClient.assessments?.overheadReach || 7) < 7) nextFocus.push('overhead mobility');
+        if ((activeClient.assessments?.singleLegCore || 7) < 7) nextFocus.push('single-leg and core control');
+        const focusText = nextFocus.length ? nextFocus.slice(0,3).join(', ') : 'progressive strength and movement quality';
+        const winText = weightChange < 0 ? `You have moved ${Math.abs(weightChange).toFixed(1)} kg from your first logged check-in.` : `Your baseline is established and ready for the next progress phase.`;
+        const html = `<!doctype html><html><head><meta charset="utf-8"><title>A.FITAMINE Client Blueprint - ${escapeHtml(activeClient.name)}</title><style>
+          *{box-sizing:border-box}body{margin:0;background:#f5f4ef;color:#151515;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.page{width:210mm;min-height:297mm;margin:0 auto;background:#fff;padding:17mm 16mm 15mm;break-after:page}.page:last-child{break-after:auto}.brand{font-size:11px;letter-spacing:.2em;font-weight:900;color:#71717a}.kicker{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#71717a;font-weight:800}.title{font-size:30px;line-height:1.05;margin:8px 0 5px;font-weight:900;letter-spacing:-.04em}.sub{color:#71717a;font-size:12px}.hero{display:flex;justify-content:space-between;gap:20px;border-bottom:1.5px solid #18181b;padding-bottom:16px;margin-bottom:20px}.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.metric{border:1px solid #e4e4e7;border-radius:14px;padding:13px}.metric .num{font-size:23px;font-weight:900;font-variant-numeric:tabular-nums}.metric .lbl{font-size:9px;text-transform:uppercase;letter-spacing:.12em;color:#71717a;font-weight:800;margin-bottom:5px}.section{margin-top:20px}.section h2{font-size:12px;letter-spacing:.12em;text-transform:uppercase;margin:0 0 10px}.insight{border-left:3px solid #18181b;background:#f4f4f5;padding:14px 16px;border-radius:0 12px 12px 0;font-size:13px;line-height:1.65}.chart{border:1px solid #e4e4e7;border-radius:14px;padding:15px}.chart svg{width:100%;height:170px}.axis{font-size:9px;fill:#71717a}.mrow{margin:12px 0}.mlabel{display:flex;justify-content:space-between;font-size:11px;font-weight:700}.track{height:8px;background:#e4e4e7;border-radius:20px;overflow:hidden;margin-top:6px}.fill{height:100%;background:#18181b;border-radius:20px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.card{border:1px solid #e4e4e7;border-radius:14px;padding:15px}.card h3{font-size:11px;text-transform:uppercase;letter-spacing:.1em;margin:0 0 8px}.list{font-size:12px;line-height:1.8}.list b{color:#18181b}.pill{display:inline-block;border:1px solid #d4d4d8;border-radius:999px;padding:5px 9px;font-size:10px;font-weight:800;margin:3px 4px 3px 0}.footer{margin-top:25px;font-size:9px;color:#a1a1aa;text-align:center}@media print{body{background:white}.page{margin:0;box-shadow:none}}@media(max-width:900px){.page{width:100%;min-height:auto}.grid4{grid-template-columns:1fr 1fr}.cols{grid-template-columns:1fr}}
+        </style></head><body>
+          <section class="page"><div class="hero"><div><div class="brand">A.FITAMINE</div><div class="title">Personal Coaching Blueprint</div><div class="sub">${escapeHtml(activeClient.name)} · ${escapeHtml(activeClient.role)} · ${escapeHtml(new Date().toLocaleDateString())}</div></div><div style="text-align:right"><div class="kicker">Goal date</div><strong>${escapeHtml(metrics.formattedTargetDate)}</strong></div></div>
+            <div class="grid4"><div class="metric"><div class="lbl">Current weight</div><div class="num">${escapeHtml(activeClient.weightKg)} kg</div></div><div class="metric"><div class="lbl">Goal weight</div><div class="num">${escapeHtml(activeClient.goalWeightKg)} kg</div></div><div class="metric"><div class="lbl">Body fat</div><div class="num">${escapeHtml(metrics.estimatedBf)}%</div></div><div class="metric"><div class="lbl">Daily target</div><div class="num">${escapeHtml(metrics.targetCalories)}</div><div class="sub">kcal</div></div></div>
+            <div class="section"><h2>Your starting position</h2><div class="insight">${escapeHtml(analysis)} ${escapeHtml(winText)}</div></div>
+            <div class="section chart"><div class="kicker">Weight journey</div><div style="font-size:12px;color:#71717a;margin:4px 0 8px">Actual check-ins and direction toward your target.</div><svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="88" x2="100" y2="88" stroke="#e4e4e7"/><polyline points="${weightPoints || '0,50 100,50'}" fill="none" stroke="#18181b" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg><div class="sub">${logs.length ? `${logs.length} logged check-ins · ${escapeHtml(weightChange.toFixed(1))} kg total change` : 'Add check-ins to activate your progress graph.'}</div></div>
+          </section>
+          <section class="page"><div class="kicker">02 · Body & movement</div><div class="title" style="font-size:25px">What your numbers tell us</div>
+            <div class="cols"><div class="card"><h3>Body composition</h3><div class="list"><b>BMI:</b> ${escapeHtml(metrics.bmi)} · ${escapeHtml(metrics.bmiCategory)}<br><b>Lean mass:</b> ${escapeHtml(metrics.leanMassKg)} kg<br><b>Healthy corridor:</b> ${escapeHtml(metrics.minHealthyWeight)}–${escapeHtml(metrics.maxHealthyWeight)} kg<br><b>Target:</b> ${escapeHtml(activeClient.goalWeightKg)} kg</div></div><div class="card"><h3>Daily strategy</h3><div class="list"><b>Protein:</b> ${escapeHtml(metrics.proteinGrams)} g<br><b>Carbs:</b> ${escapeHtml(metrics.carbGrams)} g<br><b>Fat:</b> ${escapeHtml(metrics.fatGrams)} g<br><b>Meals:</b> ${escapeHtml(metrics.mealsPerDay)} / day</div></div></div>
+            <div class="section cols"><div class="card"><h3>What's working</h3><div class="list">✓ Consistent training structure<br>✓ Clear nutrition target<br>✓ Defined body-composition goal</div></div><div class="card"><h3>What we're improving</h3><div class="list">→ ${escapeHtml(focusText)}<br>→ Training progression<br>→ Recovery and adherence</div></div></div>
+          </section>
+          <section class="page"><div class="kicker">03 · Your plan</div><div class="title" style="font-size:25px">The next phase</div>
+            <div class="grid4"><div class="metric"><div class="lbl">Training</div><div class="num">${escapeHtml(activeClient.trainingSplit?.daysPerWeek || 0)}×</div><div class="sub">sessions / week</div></div><div class="metric"><div class="lbl">Steps</div><div class="num">${escapeHtml(activeClient.dailySteps)}</div><div class="sub">daily target</div></div><div class="metric"><div class="lbl">Water</div><div class="num">${escapeHtml(activeClient.hydrationLiters)} L</div><div class="sub">daily target</div></div><div class="metric"><div class="lbl">Sleep</div><div class="num">${escapeHtml(activeClient.sleepHours)} h</div><div class="sub">current baseline</div></div></div>
+            <div class="section"><h2>Why this approach</h2><div class="insight">Your plan is built around your current body-composition target, training availability and recovery capacity. The goal is not to do more — it is to make the right things consistent.</div></div>
+            <div class="section"><h2>Weekly standards</h2><div class="card"><span class="pill">${escapeHtml(activeClient.trainingSplit?.daysPerWeek || 0)} training sessions</span><span class="pill">${escapeHtml(activeClient.dailySteps)} steps/day</span><span class="pill">${escapeHtml(activeClient.hydrationLiters)} L water</span><span class="pill">${escapeHtml(activeClient.sleepHours)} h sleep</span><span class="pill">${escapeHtml(metrics.mealsPerDay)} meals/day</span></div></div>
+            <div class="section"><h2>Coach direction</h2><div class="insight">Next checkpoint: <b>4 weeks</b>. At that point we will review weight trend, adherence, training performance and movement quality before making the next adjustment.</div></div>
+            <div class="footer">A.FITAMINE · Personal Coaching Blueprint · This report is a coaching summary and does not replace medical advice.</div>
+          </section><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`;
+        const win = window.open('', '_blank');
+        if (!win) { alert('Please allow pop-ups for A.FITAMINE to open the Client Blueprint.'); return; }
+        win.document.open(); win.document.write(html); win.document.close();
+      };
+
       const activeClient = useMemo(
-        () => clients.find((c) => c.id === selectedClientId) || clients[0],
+        () => clients.find((c) => c.id === selectedClientId) || clients[0] || normalizeClientRecord(INITIAL_CLIENTS[0]),
         [clients, selectedClientId]
       );
 
       const metrics = useMemo(() => calculateClientMetrics(activeClient), [activeClient]);
       const isBright = themeMode === 'bright';
-      const hasUnsavedChanges = Boolean(unsavedIds[activeClient.id]);
+      const hasUnsavedChanges = Boolean(activeClient && unsavedIds[activeClient.id]);
 
       // Elegant Editorial Theme Tokens
       const ui = {
@@ -1283,7 +1671,7 @@
 
       const handleSaveCurrentClient = () => {
         try {
-          localStorage.setItem('afitamine_clients_v3', JSON.stringify(clients));
+          localStorage.setItem('afitamine_clients_v4', JSON.stringify(clients.map(normalizeClientRecord)));
         } catch (e) {}
         const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         setUnsavedIds((prev) => ({ ...prev, [activeClient.id]: false }));
@@ -1373,7 +1761,6 @@
             estimateHealthyTargetWeightKg(parsedHeight, parsedWeight, newClientForm.sex);
 
         const created = {
-          ...INITIAL_CLIENTS[0],
           id: `client-${Date.now()}`,
           name: newClientForm.name.trim(),
           role: newClientForm.role || 'Executive Client',
@@ -1383,6 +1770,53 @@
           heightCm: parsedHeight,
           weightKg: parsedWeight,
           goalWeightKg: resolvedGoalWeight,
+          activityLevel: 'moderate',
+          dailySteps: 7500,
+          trainingSessionsPerWeek: 3,
+          avgSessionMins: 60,
+          restingHR: '',
+          bpSystolic: '',
+          bpDiastolic: '',
+          sleepHours: 7,
+          sleepQuality: 'Good',
+          stressScore: 5,
+          hydrationLiters: 2.5,
+          medicalNotes: '',
+          measurements: { neck: 38, waist: 85, hip: 98 },
+          weeklyTargetRateKg: 0,
+          metabolicGoal: 'maintenance',
+          calorieAdjustmentPct: 0,
+          useKatchMcArdle: false,
+          macroPreset: 'balanced',
+          customMacros: { proteinPerKg: 2.0, fatPercent: 28 },
+          mealsPerDay: 4,
+          trainingSplit: {
+            templateName: 'New Client Baseline Split',
+            daysPerWeek: 3,
+            schedule: [
+              { day: 'Monday', focus: 'Full Body A', exercises: 'Assess & prescribe', rpe: 'TBD' },
+              { day: 'Wednesday', focus: 'Full Body B', exercises: 'Assess & prescribe', rpe: 'TBD' },
+              { day: 'Friday', focus: 'Full Body C', exercises: 'Assess & prescribe', rpe: 'TBD' },
+              { day: 'Tuesday', focus: 'Recovery / Zone 2', exercises: 'Assess & prescribe', rpe: 'TBD' },
+              { day: 'Thursday', focus: 'Mobility / Recovery', exercises: 'Assess & prescribe', rpe: 'Recovery' },
+              { day: 'Saturday', focus: 'Lifestyle Activity', exercises: 'Optional', rpe: 'TBD' },
+              { day: 'Sunday', focus: 'Rest', exercises: 'Recovery', rpe: 'Recovery' }
+            ]
+          },
+          assessments: {
+            squatPattern: 0,
+            hipHinge: 0,
+            horizontalPush: 0,
+            horizontalPull: 0,
+            overheadReach: 0,
+            singleLegCore: 0,
+            coachNotes: '',
+            consultationChecklist: [],
+            physicalAssessmentChecklist: [],
+            consultationNotes: {},
+            physicalAssessmentNotes: {},
+            fitnessTest: { rounds: 0, date: '', notes: '' }
+          },
           weightLogs: [
             {
               id: `w-init-${Date.now()}`,
@@ -1396,7 +1830,7 @@
         const updatedList = [...clients, created];
         setClients(updatedList);
         try {
-          localStorage.setItem('afitamine_clients_v3', JSON.stringify(updatedList));
+          localStorage.setItem('afitamine_clients_v4', JSON.stringify(updatedList));
         } catch (err) {}
         setSelectedClientId(created.id);
         setShowNewClientModal(false);
@@ -1494,13 +1928,13 @@ TRAINING ARCHITECTURE:
 
             {/* Vitals Strip */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <LuxuryCard ui={ui} className="p-4">
+              <LuxuryCard ui={ui} className={`p-4 ${healthyRhr ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-rose-500/50 bg-rose-500/5'}`}>
                 <div className={`flex items-center justify-between text-xs mb-1 ${ui.textMuted}`}>
                   <span>Resting Heart Rate</span>
-                  <Icon name="heart" className="w-4 h-4 text-rose-500" />
+                  <Icon name="heart" className={`w-4 h-4 ${healthyRhr ? 'text-emerald-500' : 'text-rose-500'}`} />
                 </div>
                 <div className="flex items-baseline gap-1.5">
-                  <span className={`text-2xl font-bold font-mono tabular-nums ${ui.heading}`}>
+                  <span className={`text-2xl font-bold font-mono tabular-nums ${healthyRhr ? 'text-emerald-500' : 'text-rose-500'}`}>
                     {activeClient.restingHR}
                   </span>
                   <span className={`text-xs font-mono ${ui.textSubtle}`}>BPM</span>
@@ -1511,13 +1945,13 @@ TRAINING ARCHITECTURE:
                 <p className={`text-[10px] mt-1 ${ui.textSubtle}`}>Typical adult reference: 60–100 bpm</p>
               </LuxuryCard>
 
-              <LuxuryCard ui={ui} className="p-4">
+              <LuxuryCard ui={ui} className={`p-4 ${healthyBp ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-rose-500/50 bg-rose-500/5'}`} >
                 <div className={`flex items-center justify-between text-xs mb-1 ${ui.textMuted}`}>
                   <span>Blood Pressure</span>
-                  <Icon name="activity" className="w-4 h-4 text-cyan-500" />
+                  <Icon name="activity" className={`w-4 h-4 ${healthyBp ? 'text-emerald-500' : 'text-rose-500'}`} />
                 </div>
                 <div className="flex items-baseline gap-1.5">
-                  <span className={`text-2xl font-bold font-mono tabular-nums ${ui.heading}`}>
+                  <span className={`text-2xl font-bold font-mono tabular-nums ${healthyBp ? 'text-emerald-500' : 'text-rose-500'}`}>
                     {activeClient.bpSystolic}/{activeClient.bpDiastolic}
                   </span>
                   <span className={`text-xs font-mono ${ui.textSubtle}`}>mmHg</span>
@@ -1532,19 +1966,20 @@ TRAINING ARCHITECTURE:
                 <p className={`text-[10px] mt-1 ${ui.textSubtle}`}>Normal adult reference: systolic &lt;120 and diastolic &lt;80 mmHg</p>
               </LuxuryCard>
 
-              <LuxuryCard ui={ui} className="p-4">
+              <LuxuryCard ui={ui} className={`p-4 ${healthySleep ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-rose-500/50 bg-rose-500/5'}`}>
                 <div className={`flex items-center justify-between text-xs mb-1 ${ui.textMuted}`}>
                   <span>Sleep Architecture</span>
-                  <Icon name="moon" className="w-4 h-4 text-indigo-500" />
+                  <Icon name="moon" className={`w-4 h-4 ${healthySleep ? 'text-emerald-500' : 'text-rose-500'}`} />
                 </div>
                 <div className="flex items-baseline gap-1.5">
-                  <span className={`text-2xl font-bold font-mono tabular-nums ${ui.heading}`}>
+                  <span className={`text-2xl font-bold font-mono tabular-nums ${healthySleep ? 'text-emerald-500' : 'text-rose-500'}`}>
                     {activeClient.sleepHours}
                   </span>
                   <span className={`text-xs font-mono ${ui.textSubtle}`}>hrs/night</span>
                 </div>
-                <p className="text-[11px] text-indigo-500 font-medium mt-1">
-                  Quality: {activeClient.sleepQuality}
+                <p className={`text-[11px] font-medium mt-1 ${healthySleep ? 'text-emerald-500' : 'text-rose-500'}`}>
+                  {healthySleep ? 'Within normal range' : activeClient.sleepHours < 7 ? 'Below normal range' : 'Above normal range'}
+                  {' · '}Quality: {activeClient.sleepQuality}
                 </p>
                 <p className={`text-[10px] mt-1 ${ui.textSubtle}`}>Adult reference: 7–9 hours/night</p>
               </LuxuryCard>
@@ -1694,7 +2129,7 @@ TRAINING ARCHITECTURE:
                     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                       <div>
                         <span className={`text-[10px] uppercase tracking-widest block ${ui.textMuted}`}>
-                          Estimated Body Fat (U.S. Navy)
+                          Body Fat Percentage
                         </span>
                         <span className={`text-4xl font-bold font-mono tabular-nums ${healthyBodyFat ? 'text-emerald-500' : 'text-rose-500'}`}>
                           {metrics.estimatedBf}%
@@ -1707,7 +2142,7 @@ TRAINING ARCHITECTURE:
                     </div>
 
                     <p className={`text-[10px] ${ui.textSubtle}`}>
-                      Reference bands used here: men 14–24% • women 21–31% (adult ranges vary with age and source)
+                      Source: {metrics.bodyFatSource}. If you have a measured percentage, enter it below and it will override the circumference estimate.
                     </p>
                     <div className="space-y-1">
                       <div className="h-2.5 rounded-full overflow-hidden flex bg-black/20">
@@ -1748,17 +2183,43 @@ TRAINING ARCHITECTURE:
                       onChange={(val) => updateMeasurement('hip', val)}
                       ui={ui}
                     />
+
+                    <div className={`p-3 rounded-xl border ${ui.insetStrong}`}>
+                      <div className={`text-[10px] uppercase tracking-wider font-semibold mb-2 ${ui.textMuted}`}>
+                        Direct Body Fat % (Optional)
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min="2"
+                          max="60"
+                          step="0.1"
+                          value={activeClient.bodyFatPct}
+                          placeholder="e.g. 18.5"
+                          onChange={(e) => updateActiveClient({ bodyFatPct: e.target.value })}
+                          className={`flex-1 px-3.5 py-2.5 rounded-xl border text-sm font-semibold font-mono tabular-nums focus:outline-none ${ui.input}`}
+                        />
+                        <span className={`text-xs font-mono ${ui.textMuted}`}>%</span>
+                      </div>
+                      <p className={`text-[10px] mt-2 ${ui.textSubtle}`}>
+                        Leave blank to calculate body fat from neck, waist and hip measurements.
+                      </p>
+                    </div>
                   </div>
                 </div>
 
-                <div className={`p-3 rounded-xl border flex items-center justify-between text-xs ${ui.inset}`}>
-                  <span className={ui.textMuted}>
-                    Waist-to-Height: <strong className={`font-mono ${ui.heading}`}>{whtr}</strong>
-                  </span>
-                  <span className={`font-semibold ${healthyWhtr ? 'text-emerald-500' : 'text-rose-500'}`}>
-                    {healthyWhtr ? 'Healthy (<0.50)' : 'Elevated (≥0.50)'}
-                  </span>
-                  <span className={`text-[10px] ${ui.textSubtle}`}>Reference: waist less than half of height (&lt;0.50)</span>
+                <div className={`p-3 rounded-xl border text-xs ${ui.inset}`}>
+                  <div className="grid grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
+                    <div className={`min-w-0 ${ui.textMuted}`}>
+                      Waist-to-Height: <strong className={`font-mono ${ui.heading}`}>{whtr}</strong>
+                    </div>
+                    <div className={`font-semibold whitespace-nowrap ${healthyWhtr ? 'text-emerald-500' : 'text-rose-500'}`}>
+                      {healthyWhtr ? 'Healthy (<0.50)' : 'Elevated (≥0.50)'}
+                    </div>
+                    <div className={`min-w-0 text-[10px] ${ui.textSubtle}`}>
+                      Reference: waist less than half of height (&lt;0.50)
+                    </div>
+                  </div>
                 </div>
               </LuxuryCard>
 
@@ -1848,12 +2309,20 @@ TRAINING ARCHITECTURE:
         const clampedBmi = Math.max(15, Math.min(38, metrics.bmi));
         const markerPercent = ((clampedBmi - 15) / (38 - 15)) * 100;
 
-        const steps = Math.max(4, Math.min(24, metrics.weeksToGoal || 8));
-        const trajPoints = Array.from({ length: steps + 1 }).map((_, idx) => {
-          const progress = idx / steps;
-          const w = activeClient.weightKg + (activeClient.goalWeightKg - activeClient.weightKg) * progress;
-          return { week: Math.round((idx / steps) * (metrics.weeksToGoal || 8)), weight: +w.toFixed(1) };
-        });
+        const forecastRate = Math.abs(safeNum(activeClient.weeklyTargetRateKg, 0));
+        const forecastWeeks = metrics.weeksToGoal;
+        const steps = forecastWeeks > 0 ? Math.max(4, Math.min(24, forecastWeeks)) : 0;
+        const trajPoints = steps > 0 && forecastRate > 0
+          ? Array.from({ length: steps + 1 }).map((_, idx) => {
+              const week = (idx / steps) * forecastWeeks;
+              const direction = Math.sign(activeClient.goalWeightKg - activeClient.weightKg);
+              const projected = activeClient.weightKg + direction * forecastRate * week;
+              const bounded = direction < 0
+                ? Math.max(activeClient.goalWeightKg, projected)
+                : Math.min(activeClient.goalWeightKg, projected);
+              return { week: Math.round(week), weight: +bounded.toFixed(1) };
+            })
+          : [{ week: 0, weight: +safeNum(activeClient.weightKg, 0).toFixed(1) }];
 
         const minT = Math.min(activeClient.weightKg, activeClient.goalWeightKg, metrics.minHealthyWeight) - 2;
         const maxT = Math.max(activeClient.weightKg, activeClient.goalWeightKg, metrics.maxHealthyWeight) + 2;
@@ -1866,7 +2335,7 @@ TRAINING ARCHITECTURE:
 
         const polyCoords = trajPoints
           .map((pt, i) => {
-            const x = padX + (i / (trajPoints.length - 1)) * (svgW - padX * 2);
+            const x = padX + (trajPoints.length > 1 ? (i / (trajPoints.length - 1)) : 0) * (svgW - padX * 2);
             const y = svgH - padY - ((pt.weight - minT) / rangeT) * (svgH - padY * 2);
             return `${x},${y}`;
           })
@@ -1882,8 +2351,8 @@ TRAINING ARCHITECTURE:
               isBright={isBright}
             />
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <LuxuryCard ui={ui} highlight className="lg:col-span-7 p-6 flex flex-col justify-between space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              <LuxuryCard ui={ui} highlight className="lg:col-span-7 h-full p-6 flex flex-col justify-between space-y-6">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <span className={`text-xs uppercase tracking-widest ${ui.textMuted}`}>
@@ -1977,117 +2446,47 @@ TRAINING ARCHITECTURE:
                     </p>
                   </div>
                 </div>
+
               </LuxuryCard>
-
-              <LuxuryCard ui={ui} className="lg:col-span-5 p-6 flex flex-col justify-between space-y-5">
-                <div>
-                  <div className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-wider mb-1 ${ui.textMuted}`}>
-                    <Icon name="calendar" className="w-4 h-4 text-cyan-500" />
-                    <span>Predictive Timeline Simulator</span>
+              <LuxuryCard ui={ui} className="lg:col-span-5 h-full p-4 sm:p-5 flex flex-col">
+                <div className={`rounded-2xl border p-4 sm:p-5 space-y-3 flex-1 flex flex-col ${ui.inset}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div><h3 className={`text-sm font-bold uppercase tracking-wide ${ui.heading}`}>Weight Forecast</h3><p className={`text-xs mt-1 ${ui.textMuted}`}>Projected weekly trajectory from current weight to target weight.</p></div>
+                    <div className="text-right"><div className={`text-[10px] uppercase tracking-wider ${ui.textMuted}`}>Weekly target rate</div><div className="text-sm font-bold font-mono text-cyan-500">{forecastRate > 0 ? `${forecastRate.toFixed(2)} kg/week` : 'Not set'}</div></div>
                   </div>
-                  <h3 className={`text-lg font-semibold ${ui.heading}`}>Projected Weight Trajectory</h3>
-                </div>
-
-                <div className={`rounded-xl p-2 border ${ui.inset}`}>
-                  <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-40">
-                    <defs>
-                      <linearGradient id="traj-vibrant" x1="0" y1="0" x2="1" y2="0">
-                        <stop offset="0%" stopColor="#06B6D4" />
-                        <stop offset="50%" stopColor="#8B5CF6" />
-                        <stop offset="100%" stopColor="#10B981" />
-                      </linearGradient>
-                    </defs>
-                    <polyline
-                      fill="none"
-                      stroke="url(#traj-vibrant)"
-                      strokeWidth="3.5"
-                      strokeLinecap="round"
-                      points={polyCoords}
-                    />
-                    {trajPoints.map((pt, idx) => {
-                      if (idx !== 0 && idx !== trajPoints.length - 1 && idx !== Math.floor(trajPoints.length / 2))
-                        return null;
-                      const cx = padX + (idx / (trajPoints.length - 1)) * (svgW - padX * 2);
-                      const cy = svgH - padY - ((pt.weight - minT) / rangeT) * (svgH - padY * 2);
-                      return (
-                        <g key={idx}>
-                          <circle
-                            cx={cx}
-                            cy={cy}
-                            r="4.5"
-                            fill={isBright ? '#FFFFFF' : '#050507'}
-                            stroke="#10B981"
-                            strokeWidth="2.5"
-                          />
-                          <text
-                            x={cx}
-                            y={cy - 8}
-                            textAnchor="middle"
-                            fill={isBright ? '#111827' : '#FFFFFF'}
-                            fontSize="10"
-                            fontFamily="monospace"
-                            fontWeight="bold"
-                          >
-                            {pt.weight}kg
-                          </text>
-                          <text
-                            x={cx}
-                            y={svgH - 4}
-                            textAnchor="middle"
-                            fill="#71717A"
-                            fontSize="9"
-                            fontFamily="monospace"
-                          >
-                            Wk {pt.week}
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
-                </div>
-
-                <div className="space-y-4">
-                  <div className={`p-4 rounded-xl border space-y-2.5 ${ui.insetStrong}`}>
-                    <div className="flex justify-between items-center">
-                      <span className={`text-xs ${ui.textMuted}`}>Weekly Velocity Target</span>
-                      <span className="text-sm font-bold font-mono text-cyan-500">
-                        {activeClient.weeklyTargetRateKg > 0
-                          ? `+${activeClient.weeklyTargetRateKg}`
-                          : activeClient.weeklyTargetRateKg}{' '}
-                        kg / week
-                      </span>
+                  {steps > 0 && trajPoints.length > 1 ? (
+                    <div className="w-full overflow-hidden">
+                      <svg viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label="Projected weight forecast chart" className="w-full h-auto" preserveAspectRatio="none">
+                        {[0,1,2,3].map(i => { const y = padY + i * ((svgH - padY * 2) / 3); return <g key={i}><line x1={padX} y1={y} x2={svgW-padX} y2={y} stroke="currentColor" opacity=".12" strokeDasharray="4 5"/><text x={padX-7} y={y+4} textAnchor="end" fill="currentColor" opacity=".55" fontSize="10">{(maxT - i * rangeT / 3).toFixed(1)}</text></g>; })}
+                        <polyline points={polyCoords} fill="none" stroke="#06b6d4" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
+                        <circle cx={padX} cy={svgH-padY-((trajPoints[0].weight-minT)/rangeT)*(svgH-padY*2)} r="5" fill="#06b6d4" stroke="currentColor" strokeWidth="1.5"/>
+                        <circle cx={svgW-padX} cy={svgH-padY-((trajPoints[trajPoints.length-1].weight-minT)/rangeT)*(svgH-padY*2)} r="5" fill="#10b981" stroke="currentColor" strokeWidth="1.5"/>
+                        <text x={padX} y={svgH-3} fill="currentColor" opacity=".6" fontSize="10">Today</text><text x={svgW-padX} y={svgH-3} textAnchor="end" fill="currentColor" opacity=".6" fontSize="10">Week {Math.ceil(forecastWeeks)}</text>
+                      </svg>
                     </div>
-                    <input
-                      type="range"
-                      min="-1.25"
-                      max="0.75"
-                      step="0.05"
-                      value={activeClient.weeklyTargetRateKg}
-                      onChange={(e) =>
-                        updateActiveClient({ weeklyTargetRateKg: parseFloat(e.target.value) })
-                      }
-                      className={`w-full cursor-pointer ${isBright ? 'accent-zinc-900' : 'accent-white'}`}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className={`p-3.5 rounded-xl border ${ui.inset}`}>
-                      <span className={`text-[11px] ${ui.textMuted}`}>Estimated Duration</span>
-                      <p className={`text-xl font-bold font-mono mt-0.5 ${ui.heading}`}>
-                        {metrics.weeksToGoal}{' '}
-                        <span className={`text-xs font-sans font-normal ${ui.textMuted}`}>weeks</span>
-                      </p>
-                    </div>
-                    <div className={`p-3.5 rounded-xl border ${ui.inset}`}>
-                      <span className={`text-[11px] ${ui.textMuted}`}>Target Achievement</span>
-                      <p className="text-base font-bold text-emerald-500 mt-1">
-                        {metrics.weeksToGoal === 0 ? 'Achieved' : metrics.formattedTargetDate}
-                      </p>
-                    </div>
-                  </div>
+                  ) : (
+                    <div className={`rounded-xl border border-dashed p-5 text-center ${ui.card}`}><div className={`text-sm font-semibold ${ui.heading}`}>{Math.abs(activeClient.goalWeightKg-activeClient.weightKg) <= 0.05 ? 'Target weight reached' : 'Set a weekly target rate to show the forecast'}</div><p className={`text-xs mt-1 ${ui.textMuted}`}>The chart will appear when a valid target weight and weekly rate are entered.</p></div>
+                  )}
+                  <div className="flex flex-wrap justify-between gap-2 text-[11px]"><span className={ui.textMuted}>Current: <b className={ui.heading}>{safeNum(activeClient.weightKg,0).toFixed(1)} kg</b></span><span className={ui.textMuted}>Target: <b className="text-emerald-500">{safeNum(activeClient.goalWeightKg,0).toFixed(1)} kg</b></span><span className={ui.textMuted}>Estimated: <b className={ui.heading}>{forecastRate > 0 && forecastWeeks > 0 ? metrics.formattedTargetDate : 'Not available'}</b></span></div>
                 </div>
               </LuxuryCard>
             </div>
+
+            <LuxuryCard ui={ui} className="p-6 space-y-4">
+              <div className={`flex flex-wrap items-center justify-between gap-3 border-b pb-3 ${ui.divider}`}>
+                <div><h3 className={`text-sm font-bold uppercase tracking-wide ${ui.heading}`}>Progression & Review</h3><p className={`text-xs mt-1 ${ui.textMuted}`}>Track the current training phase, weekly targets, recovery and next review.</p></div>
+                <span className={`text-[10px] uppercase tracking-wider font-bold ${ui.textSubtle}`}>Coaching cycle</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <label className={`text-[10px] uppercase tracking-wider font-bold ${ui.textMuted}`}>Training phase<input value={activeClient.assessments.progressionReview?.phase || 'Foundation'} onChange={e=>updateAssessment('progressionReview',{...(activeClient.assessments.progressionReview||{}),phase:e.target.value})} placeholder="Foundation / Build / Peak" className={`mt-1 w-full px-3 py-2 rounded-xl border text-sm normal-case ${ui.input}`} /></label>
+                <label className={`text-[10px] uppercase tracking-wider font-bold ${ui.textMuted}`}>Mesocycle / week<input value={activeClient.assessments.progressionReview?.week || 'Week 1 of 4'} onChange={e=>updateAssessment('progressionReview',{...(activeClient.assessments.progressionReview||{}),week:e.target.value})} placeholder="Week 1 of 4" className={`mt-1 w-full px-3 py-2 rounded-xl border text-sm normal-case ${ui.input}`} /></label>
+                <label className={`text-[10px] uppercase tracking-wider font-bold ${ui.textMuted}`}>Next review date<input type="date" value={activeClient.assessments.progressionReview?.reviewDate || ''} onInput={e=>updateAssessment('progressionReview',{...(activeClient.assessments.progressionReview||{}),reviewDate:e.currentTarget.value})} onChange={e=>updateAssessment('progressionReview',{...(activeClient.assessments.progressionReview||{}),reviewDate:e.currentTarget.value})} className={`mt-1 w-full px-3 py-2 rounded-xl border text-sm normal-case ${ui.input}`} /></label>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <label className={`text-[10px] uppercase tracking-wider font-bold ${ui.textMuted}`}>Progression targets<textarea rows={3} value={activeClient.assessments.progressionReview?.target || ''} onChange={e=>updateAssessment('progressionReview',{...(activeClient.assessments.progressionReview||{}),target:e.target.value})} placeholder="Load, reps, volume, effort or adherence targets…" className={`mt-1 w-full px-3 py-2 rounded-xl border text-xs normal-case font-normal ${ui.input}`} /></label>
+                <label className={`text-[10px] uppercase tracking-wider font-bold ${ui.textMuted}`}>Recovery & review notes<textarea rows={3} value={activeClient.assessments.progressionReview?.recovery || ''} onChange={e=>updateAssessment('progressionReview',{...(activeClient.assessments.progressionReview||{}),recovery:e.target.value})} placeholder="Sleep, soreness, stress, readiness and program adjustments…" className={`mt-1 w-full px-3 py-2 rounded-xl border text-xs normal-case font-normal ${ui.input}`} /></label>
+              </div>
+            </LuxuryCard>
           </div>
         );
       };
@@ -2860,25 +3259,9 @@ TRAINING ARCHITECTURE:
       };
 
       // ============================================================================
-      // MODULE 06: TRAINING SPLITS & FIRST-SESSION BASIC MOVEMENT SCREEN
+      // MODULE 06: TRAINING SPLITS & FIRST ASSESSMENT FITNESS TEST
       // ============================================================================
       const renderTrainingAndAssessments = () => {
-        const assessmentKeys = [
-          { key: 'squatPattern', label: '1. Bodyweight Squat (Depth & Knee Tracking)' },
-          { key: 'hipHinge', label: '2. Hip Hinge (Neutral Spine & Hamstring Load)' },
-          { key: 'horizontalPush', label: '3. Horizontal Push (Push-Up / Scapular Control)' },
-          { key: 'horizontalPull', label: '4. Horizontal Pull (Row & Mid-Back Retraction)' },
-          { key: 'overheadReach', label: '5. Overhead Reach (Shoulder & Thoracic Mobility)' },
-          { key: 'singleLegCore', label: '6. Single-Leg Balance & Plank Core Bracing' }
-        ];
-
-        const totalScore = assessmentKeys.reduce(
-          (sum, item) => sum + (activeClient.assessments[item.key] || 7),
-          0
-        );
-        const maxScore = assessmentKeys.length * 10;
-        const readinessPct = Math.round((totalScore / maxScore) * 100);
-
         const applySplitPreset = (presetType) => {
           if (presetType === 'ppl') {
             updateActiveClient({
@@ -2931,23 +3314,17 @@ TRAINING ARCHITECTURE:
           }
         };
 
-        const getScoreBadgeColor = (score) => {
-          if (score >= 9) return 'text-emerald-500';
-          if (score >= 7) return 'text-cyan-500';
-          if (score >= 5) return 'text-amber-500';
-          return 'text-rose-500';
-        };
-
         return (
           <div className="space-y-6">
             <SectionHeader
               number="06"
-              title="Training Architecture & First-Session Movement Screen"
-              subtitle="Periodized 7-day microcycle planner paired with the 6 foundational movement patterns checked during a client's first session."
+              title="Training Architecture & Assessments"
+              subtitle="Periodized 7-day microcycle planner and interactive first assessment fitness test."
               ui={ui}
               isBright={isBright}
               rightContent={
                 <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={handleExportWorkoutPdf} className={`px-3 py-1.5 rounded-xl border text-xs font-bold ${ui.secondaryBtn}`}>Download Weekly Split PDF</button>
                   <button
                     type="button"
                     onClick={() => applySplitPreset('full_body')}
@@ -2973,47 +3350,64 @@ TRAINING ARCHITECTURE:
               }
             />
 
+            <LuxuryCard ui={ui} highlight className="p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><div className="text-[10px] uppercase tracking-[.2em] font-black text-emerald-500">This week at a glance</div><h3 className={`text-lg font-black mt-1 ${ui.heading}`}>{activeClient.trainingSplit.templateName}</h3><p className={`text-xs mt-1 ${ui.textMuted}`}>{activeClient.trainingSplit.daysPerWeek} planned training sessions · {activeClient.assessments.progressionReview?.phase || 'Foundation'} · {activeClient.assessments.progressionReview?.week || 'Week 1 of 4'}</p></div>
+                <div className="grid grid-cols-2 gap-2 min-w-[150px]"><div className={`rounded-xl border p-3 ${ui.inset}`}><div className={`text-[9px] uppercase font-bold ${ui.textMuted}`}>Next review</div><div className={`text-xs font-bold mt-1 ${ui.heading}`}>{activeClient.assessments.progressionReview?.reviewDate || 'Not set'}</div></div><div className={`rounded-xl border p-3 ${ui.inset}`}><div className={`text-[9px] uppercase font-bold ${ui.textMuted}`}>Fitness baseline</div><div className="text-xs font-bold mt-1 text-emerald-500">{activeClient.assessments.fitnessTest?.rounds || 0}/5 rounds</div></div></div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+                {(activeClient.trainingSplit.schedule || []).slice(0,4).map((slot,i)=><div key={`week-glance-${slot.day}-${i}`} className={`rounded-xl border p-3 ${ui.inset}`}><div className="flex items-center justify-between gap-2"><span className="text-[9px] uppercase tracking-wider font-black text-emerald-500">{slot.day}</span><span className={`text-[9px] ${ui.textMuted}`}>{slot.rpe || '—'}</span></div><div className={`text-xs font-bold mt-1 ${ui.heading}`}>{slot.focus || 'Session focus not set'}</div><p className={`text-[10px] mt-1 line-clamp-2 ${ui.textMuted}`}>{slot.exercises || 'Add exercises to this session.'}</p></div>)}
+              </div>
+            </LuxuryCard>
+
             {/* NEW: Interactive consultation and physical assessment checklists */}
             {(() => {
               const consultationGroups = [
-                { title: 'Goals, Motivation & Past Experience', items: [
-                  'What brings you in right now, and what is your main goal for training?',
-                  'If we check in 8–12 weeks from now, what changes would make you feel like this was a success?',
-                  'Why does reaching this goal matter to you at this point in your life?',
-                  'What types of exercise or physical activities have you enjoyed in the past—and what have you disliked?',
-                  'What usually gets in the way when you try to stay consistent with workouts or healthy habits?'
+                { title: 'Introduction & Overview — Getting to Know the Client', items: [
+                  'Tell me a little bit about yourself—what do you do for work, and what does a normal week look like for you?',
+                  'PTD App download reminder: help the client download the PTD App so their profile, measurements and program are ready.',
+                  'My colleague told me shortly some things about you, but I would like to hear from you: what exactly is your fitness goal? (Repeat the goal back to confirm understanding.)',
+                  'What is your current weight right now?',
+                  'If I understood correctly, your goal is [repeat their goal]. When was the last time you were at your target weight or shape?',
+                  'What happened in the meantime?',
+                  'Have you tried doing something on your own to reach that goal? If yes, how were the results?',
+                  'Have you ever worked with a professional coach before? If yes, how were the results? Rate that coach from 1–10; what was missing for it to be a 10?'
                 ]},
-                { title: 'Health, Safety & Movement Comfort', items: [
-                  'Have you completed the PAR-Q+ screening, and has a healthcare provider ever placed restrictions on your physical activity?',
-                  'Do you have any past or current injuries, joint stiffness, or surgeries we should keep in mind?',
-                  'Are there any specific movements or positions that trigger discomfort or pain right now?',
-                  'Are you taking any medications or managing health conditions that affect how we plan your sessions?'
+                { title: 'Part 1 — Present: What Is Bad Now?', items: [
+                  'Why is this important to you right now? Why not 6 months or 1 year ago?',
+                  'How is this extra weight making you feel day-to-day—when you look in the mirror, get dressed, or go to the beach or pool?',
+                  'How does it affect your time and energy with your family, kids and partner? How does it feel when you cannot spend time with your kids?',
+                  'How does it affect your social life and confidence around friends or colleagues—for example, at the beach or pool?',
+                  'How does it affect your work or business—do you feel you have lost any edge, energy or authority?',
+                  'Coach anchor: “Mhm, I see… how does that make you feel?”'
                 ]},
-                { title: 'Daily Routine, Time & Support', items: [
-                  'What does a typical workday look like for you (sitting, standing, commuting, travel)?',
-                  'How many days per week and how many minutes per session can you realistically commit right now?',
-                  'Where will you be training (gym, home, outdoors), and what equipment do you have access to?',
-                  'Roughly how many hours of sleep do you usually get per night, and how would you rate your stress and energy lately?',
-                  'How do you prefer to be coached—direct cues, gentle accountability, lots of explanation, or keeping things simple?'
-                ]}
-              ];
-              const physicalGroups = [
-                { title: '1. Pre-Movement Prep & Vitals (If Applicable)', items: [
-                  'Confirm client is warmed up lightly and wearing comfortable movement attire and supportive footwear',
-                  'Record consented baseline metrics only if relevant and agreed upon (e.g., resting heart rate, blood pressure if measured, weight/measurements)'
+                { title: 'Part 2 — Positive Future', items: [
+                  'Imagine yourself in front of the mirror. Describe every part of your body—how would you like to look?',
+                  'Imagine 3–6 months from now you have lost that weight and are in the best shape of your life—how would that make you feel, and what specifically do you want to change? (Explore specific body areas.)',
+                  'How will that affect your daily energy, confidence, social life, and what your family, friends or colleagues say?',
+                  'Coach anchor & affirmation: “How does that make you feel? Amazing, I can imagine it as well and I am sure you can do it!”'
                 ]},
-                { title: '2. Foundational Movement Screen (5–8 Controlled Reps Each)', items: [
-                  'Squat Pattern (Bodyweight or Overhead Squat): Check ankle dorsiflexion (heels down), knee tracking (no valgus cave-in), hip depth, and torso/spinal control',
-                  'Hip Hinge Pattern (Dowel Hinge or Bodyweight Good Morning): Check hip shift backward, neutral spine alignment, and hamstring tension without lumbar rounding',
-                  'Single-Leg Pattern (Reverse Lunge or Split Squat): Check balance, pelvic/hip stability, front knee alignment, and rear hip extension',
-                  'Horizontal/Vertical Push (Wall, Incline, or Floor Push-Up; Overhead Press): Check shoulder blade glide, ribcage/core bracing, and elbow path',
-                  'Horizontal/Vertical Pull (Ring/TRX Row or Band Row; Lat Pulldown/Reach): Check scapular retraction/depression, neck tension, and shoulder range of motion',
-                  'Core & Anti-Rotation/Extension (Plank or Dead Bug): Check ability to maintain neutral pelvis and ribs without sagging or holding breath'
+                { title: 'Part 3 — Negative Future: What If They Do Not Start?', items: [
+                  'If you decide this is not for you and keep going in the same direction as the last 1–2 years, what will happen in another 2 years?',
+                  'How would that make you feel?',
+                  'How would that affect your energy around your wife and your kids?',
+                  'Coach anchor & transition: “I guess you do not want that to happen, right? I believe you have enough power to make that change. Let me tell you how we are going to do it.”'
                 ]},
-                { title: '3. Sub-Maximal Performance & Cardio Baseline (2–3 Tests)', items: [
-                  'Core Endurance: Timed front plank or forearm plank (or controlled dead-bug reps) until form breaks—log time/reps and point of compensation',
-                  'Muscular Endurance / Strength Estimate: Max good-form incline/floor push-ups, 60-second wall sit/squats, or a controlled 5–8 rep set at a moderate load (leaving 2–3 reps in reserve)',
-                  'Cardiovascular / Recovery Check: 3-minute step test, 10-minute brisk walk/jog, or short row/bike effort—log pace/output and heart rate or perceived exertion (RPE) immediately and 1 minute post-effort'
+                { title: 'How We Achieve It — Training, Nutrition & Accountability', items: [
+                  'Explain the plan: training (4–5x/week, including a focused 20-minute mini session), sustainable tailored nutrition and measurements, and consistent accountability/check-ins.',
+                  'Coach notes—tailor training, nutrition and accountability to this client.'
+                ]},
+                { title: 'Solution & Closing — Package Recommendation & Notes', items: [
+                  'Closing hook: “Are you ready to start your fitness journey and be in the best shape of your life?”',
+                  'When can we schedule the next session? Does Tuesday work for you?',
+                  'Discuss the recommended training frequency and session package; record the solution, action plan and package notes.'
+                ]},
+                { title: 'Objection Handling — Closing Responses', items: [
+                  'If they need to think about it or talk about it: ask what specifically they need to consider and whether more information would help.',
+                  'Budget check if relevant: ask what their exact budget is and “Expensive compared to what?”',
+                  'If they say it is expensive: discuss service/results, check fit with their goal, budget, and relevant package/installment options (as appropriate).',
+                  'If 36 sessions is too much, discuss the 24- or 12-session package option.',
+                  'Urgency / slot hold / reporting policy: discuss only if applicable and record notes on the conversation and decision.'
                 ]}
               ];
               const ChecklistCard = ({ title, groups, storageKey }) => {
@@ -3031,15 +3425,40 @@ TRAINING ARCHITECTURE:
                       {groups.map((group, gi) => {
                         const base = groups.slice(0, gi).reduce((sum, g) => sum + g.items.length, 0);
                         const groupDone = group.items.filter((_, qi) => checked.includes(base + qi)).length;
-                        return <div key={group.title} className="space-y-2">
-                          <div className={`text-[11px] uppercase tracking-wider font-semibold ${ui.textMuted}`}>{group.title} <span className="font-mono normal-case">({groupDone}/{group.items.length})</span></div>
+                        const consultationPalette = [
+                          { border: 'border-sky-500/40', heading: 'text-sky-400', surface: 'bg-sky-500/5', item: 'border-sky-500/20 bg-sky-500/[0.035]', checkbox: 'accent-sky-500' },
+                          { border: 'border-blue-500/40', heading: 'text-blue-400', surface: 'bg-blue-500/5', item: 'border-blue-500/20 bg-blue-500/[0.035]', checkbox: 'accent-blue-500' },
+                          { border: 'border-emerald-500/40', heading: 'text-emerald-400', surface: 'bg-emerald-500/5', item: 'border-emerald-500/20 bg-emerald-500/[0.035]', checkbox: 'accent-emerald-500' },
+                          { border: 'border-red-500/40', heading: 'text-red-400', surface: 'bg-red-500/5', item: 'border-red-500/20 bg-red-500/[0.035]', checkbox: 'accent-red-500' },
+                          { border: 'border-violet-500/40', heading: 'text-violet-400', surface: 'bg-violet-500/5', item: 'border-violet-500/20 bg-violet-500/[0.035]', checkbox: 'accent-violet-500' },
+                          { border: 'border-orange-500/40', heading: 'text-orange-400', surface: 'bg-orange-500/5', item: 'border-orange-500/20 bg-orange-500/[0.035]', checkbox: 'accent-orange-500' },
+                          { border: 'border-fuchsia-500/40', heading: 'text-fuchsia-400', surface: 'bg-fuchsia-500/5', item: 'border-fuchsia-500/20 bg-fuchsia-500/[0.035]', checkbox: 'accent-fuchsia-500' }
+                        ];
+                        const palette = consultationPalette[gi % consultationPalette.length];
+                        return <div key={group.title} className={`space-y-2 rounded-2xl border p-3 sm:p-4 ${palette.border} ${palette.surface}`}>
+                          <div className={`text-[11px] uppercase tracking-wider font-bold ${palette.heading}`}>{group.title} <span className="font-mono normal-case opacity-80">({groupDone}/{group.items.length})</span></div>
                           {group.items.map((question, qi) => {
                             const itemId = base + qi;
                             const isChecked = checked.includes(itemId);
-                            return <label key={itemId} className={`flex gap-3 items-start rounded-xl border p-3 cursor-pointer transition-colors ${isChecked ? 'border-emerald-500/30 bg-emerald-500/5' : ui.inset}`}>
-                              <input type="checkbox" checked={isChecked} onChange={(e) => updateAssessment(storageKey, e.target.checked ? [...checked, itemId] : checked.filter(x => x !== itemId))} className="mt-0.5 shrink-0 accent-emerald-500" />
-                              <span className={`text-xs leading-relaxed ${isChecked ? ui.textMuted : ui.textSecondary}`}>{question}</span>
-                            </label>;
+                            const notesKey = storageKey === 'consultationChecklist' ? 'consultationNotes' : 'physicalAssessmentNotes';
+                            const noteValue = activeClient.assessments?.[notesKey]?.[itemId] || '';
+                            return <div key={itemId} className={`rounded-xl border p-3 transition-colors ${isChecked ? 'border-emerald-500/40 bg-emerald-500/10' : palette.item}`}>
+                              <label className="flex gap-3 items-start cursor-pointer">
+                                <input type="checkbox" checked={isChecked} onChange={(e) => updateAssessment(storageKey, e.target.checked ? [...checked, itemId] : checked.filter(x => x !== itemId))} className={`mt-0.5 shrink-0 ${palette.checkbox}`} />
+                                <span className={`text-xs leading-relaxed ${isChecked ? ui.textMuted : ui.textSecondary}`}>{question}</span>
+                              </label>
+                              <div className="ml-7 mt-2.5">
+                                <label className={`block text-[10px] uppercase tracking-wider font-semibold mb-1 ${ui.textSubtle}`}>Client Answer / Coach Remarks</label>
+                                <textarea
+                                  rows={2}
+                                  value={noteValue}
+                                  placeholder="Write the client’s answer, observation, pain response, cue, or follow-up..."
+                                  onInput={(e) => updateAssessment(notesKey, { ...(activeClient.assessments?.[notesKey] || {}), [itemId]: e.currentTarget.value })}
+                                  onChange={(e) => updateAssessment(notesKey, { ...(activeClient.assessments?.[notesKey] || {}), [itemId]: e.currentTarget.value })}
+                                  className={`w-full px-3 py-2 rounded-lg border text-[11px] leading-relaxed focus:outline-none resize-y ${ui.input}`}
+                                />
+                              </div>
+                            </div>;
                           })}
                         </div>;
                       })}
@@ -3048,14 +3467,81 @@ TRAINING ARCHITECTURE:
                 );
               };
               return <div className="space-y-5">
-                <ChecklistCard title="Checklist 1: Consultation Question Checklist" groups={consultationGroups} storageKey="consultationChecklist" />
-                <ChecklistCard title="Checklist 2: Complete Physical Assessment Checklist" groups={physicalGroups} storageKey="physicalAssessmentChecklist" />
+                <ChecklistCard title="Client Consultation" groups={consultationGroups} storageKey="consultationChecklist" />
+                <LuxuryCard ui={ui} className="p-5 space-y-3">
+                  <div><h3 className={`text-sm font-bold uppercase tracking-wide ${ui.heading}`}>Coach Remarks</h3><p className={`text-xs mt-1 ${ui.textMuted}`}>Overall consultation findings, considerations and coaching decisions.</p></div>
+                  <textarea
+                    rows={6}
+                    name={`coach-remarks-${activeClient.id}`}
+                    value={activeClient.assessments?.coachNotes ?? ''}
+                    onInput={(e) => updateAssessment('coachNotes', e.currentTarget.value)}
+                    onChange={(e) => updateAssessment('coachNotes', e.currentTarget.value)}
+                    placeholder="Write your coaching observations, client considerations, priorities and next steps…"
+                    autoComplete="off"
+                    style={{ pointerEvents: 'auto', userSelect: 'text', position: 'relative', zIndex: 2 }}
+                    className={`w-full px-3 py-3 rounded-xl border text-sm leading-relaxed focus:outline-none resize-y ${ui.input}`}
+                  />
+                </LuxuryCard>
               </div>;
             })()}
 
 
+            <LuxuryCard ui={ui} className="p-6 space-y-4">
+              <div className={`flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-3 border-b ${ui.divider}`}>
+                <div>
+                  <h3 className={`text-sm font-semibold uppercase tracking-wider ${ui.heading}`}>First Assessment Fitness Test</h3>
+                  <p className={`text-xs mt-1 ${ui.textMuted}`}>Complete each movement in order, then repeat the circuit for as many quality rounds as appropriate.</p>
+                </div>
+                <span className={`text-[10px] uppercase tracking-wider font-bold ${ui.textSubtle}`}>Bodyweight · Beginner baseline</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {[
+                  ['10','Bodyweight Squats','Repetitions'],
+                  ['10','Push-Ups','Repetitions'],
+                  ['10','Crunches','Repetitions'],
+                  ['10','Burpees','Repetitions'],
+                  ['30 sec','Mountain Climbers','Timed'],
+                  ['30 sec','Plank','Timed']
+                ].map(([amount, name, unit]) => (
+                  <div key={name} className={`rounded-xl border p-4 ${ui.inset}`}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className={`text-2xl font-bold font-mono ${ui.heading}`}>{amount}</span>
+                      <span className={`text-[10px] uppercase tracking-wider ${ui.textSubtle}`}>{unit}</span>
+                    </div>
+                    <div className={`text-xs font-semibold mt-1 ${ui.textSecondary}`}>{name}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {[['3 Rounds','GOOD','text-emerald-500'],['4 Rounds','VERY GOOD','text-cyan-500'],['5 Rounds','GREAT','text-violet-500']].map(([rounds, rating, color]) => (
+                  <div key={rounds} className={`rounded-xl border p-3 text-center ${ui.inset}`}>
+                    <div className={`text-lg font-bold font-mono ${color}`}>{rounds}</div>
+                    <div className={`text-[10px] font-bold uppercase tracking-[0.16em] mt-1 ${ui.textMuted}`}>{rating}</div>
+                  </div>
+                ))}
+              </div>
+              <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl border ${ui.inset}`}>
+                <div>
+                  <label className={`block text-[10px] uppercase tracking-wider font-bold mb-1.5 ${ui.textMuted}`}>Completed rounds (0–5)</label>
+                  <input type="number" min="0" max="5" step="1" value={activeClient.assessments.fitnessTest?.rounds ?? 0} onChange={(e) => updateAssessment('fitnessTest', { ...(activeClient.assessments.fitnessTest || {}), rounds: Math.max(0, Math.min(5, parseInt(e.target.value, 10) || 0)) })} className={`w-full px-3 py-2.5 rounded-xl border text-sm font-mono font-bold ${ui.input}`} />
+                  <div className={`text-xs font-bold mt-2 ${activeClient.assessments.fitnessTest?.rounds >= 5 ? 'text-violet-500' : activeClient.assessments.fitnessTest?.rounds === 4 ? 'text-cyan-500' : activeClient.assessments.fitnessTest?.rounds === 3 ? 'text-emerald-500' : ui.textMuted}`}>
+                    {activeClient.assessments.fitnessTest?.rounds >= 5 ? 'GREAT' : activeClient.assessments.fitnessTest?.rounds === 4 ? 'VERY GOOD' : activeClient.assessments.fitnessTest?.rounds === 3 ? 'GOOD' : activeClient.assessments.fitnessTest?.rounds > 0 ? 'Below 3-round rating' : 'Not recorded'}
+                  </div>
+                </div>
+                <div>
+                  <label className={`block text-[10px] uppercase tracking-wider font-bold mb-1.5 ${ui.textMuted}`}>Assessment date</label>
+                  <input type="date" value={activeClient.assessments.fitnessTest?.date || ''} onInput={(e) => updateAssessment('fitnessTest', { ...(activeClient.assessments.fitnessTest || {}), date: e.currentTarget.value })} onChange={(e) => updateAssessment('fitnessTest', { ...(activeClient.assessments.fitnessTest || {}), date: e.currentTarget.value })} className={`w-full px-3 py-2.5 rounded-xl border text-sm ${ui.input}`} />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className={`block text-[10px] uppercase tracking-wider font-bold mb-1.5 ${ui.textMuted}`}>Coach notes / performance observations</label>
+                  <textarea rows="2" value={activeClient.assessments.fitnessTest?.notes || ''} onInput={(e) => updateAssessment('fitnessTest', { ...(activeClient.assessments.fitnessTest || {}), notes: e.currentTarget.value })} onChange={(e) => updateAssessment('fitnessTest', { ...(activeClient.assessments.fitnessTest || {}), notes: e.currentTarget.value })} placeholder="Record form, pacing, modifications or areas to improve…" className={`w-full px-3 py-2.5 rounded-xl border text-xs ${ui.input}`} />
+                </div>
+              </div>
+              <p className={`text-[11px] leading-relaxed ${ui.textMuted}`}>Use controlled technique and a pace the client can maintain. Stop if pain, dizziness, or unusual shortness of breath occurs. Results are saved with this client and shown in the Executive Dossier.</p>
+            </LuxuryCard>
+
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <LuxuryCard ui={ui} className="lg:col-span-7 p-6 space-y-5">
+              <LuxuryCard ui={ui} className="lg:col-span-12 p-6 space-y-5">
                 <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${ui.divider}`}>
                   <div className="flex-1">
                     <label className={`text-[11px] uppercase tracking-wider font-semibold block mb-1 ${ui.textMuted}`}>
@@ -3099,9 +3585,9 @@ TRAINING ARCHITECTURE:
 
                 <div className="space-y-3">
                   {activeClient.trainingSplit.schedule.map((slot, idx) => (
-                    <div key={slot.day} className={`p-3.5 rounded-xl border space-y-2 ${ui.inset}`}>
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                        <span className={`w-24 text-xs font-bold uppercase tracking-wider shrink-0 ${ui.heading}`}>
+                    <div key={slot.day} className={`min-w-0 w-full p-3 sm:p-4 rounded-xl border space-y-3 overflow-hidden ${ui.inset}`}>
+                      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_5.5rem] items-center gap-2">
+                        <span className={`text-xs font-bold uppercase tracking-wider ${ui.heading}`}>
                           {slot.day}
                         </span>
                         <input
@@ -3117,78 +3603,23 @@ TRAINING ARCHITECTURE:
                           className={`w-24 px-2 py-1 rounded-lg border text-[11px] font-mono font-semibold text-center ${ui.input}`}
                         />
                       </div>
-                      <input
-                        type="text"
-                        value={slot.exercises}
-                        onChange={(e) => updateScheduleDay(idx, 'exercises', e.target.value)}
-                        className={`w-full px-2.5 py-1.5 rounded-lg border text-xs focus:outline-none ${ui.input}`}
-                      />
+                      <div className="space-y-2">
+                        <div className={`text-[10px] uppercase tracking-wider font-bold ${ui.textMuted}`}>Workout overview / conditioning</div>
+                        <textarea rows={2} value={slot.exercises} onChange={(e) => updateScheduleDay(idx, 'exercises', e.target.value)} placeholder="Warm-up, cardio, mobility or session overview…" className={`w-full px-2.5 py-2 rounded-lg border text-xs focus:outline-none ${ui.input}`} />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{[['warmup','Warm-up & preparation','Movement prep, ramp-up sets…'],['conditioning','Cardio / conditioning','Mode, duration, intensity…'],['recovery','Recovery & mobility','Cool-down, mobility, recovery…'],['progression','Weekly progression target','Load, reps, volume or effort target…']].map(([field,label,placeholder]) => <label key={field} className={`text-[10px] uppercase tracking-wider font-bold ${ui.textMuted}`}>{label}<textarea rows={2} value={slot[field] || ''} onChange={(e)=>updateScheduleDay(idx,field,e.target.value)} placeholder={placeholder} className={`mt-1 w-full px-2.5 py-2 rounded-lg border text-xs normal-case font-normal ${ui.input}`} /></label>)}</div>
+                        <div className="flex items-center justify-between gap-2"><span className={`text-[10px] uppercase tracking-wider font-bold ${ui.textMuted}`}>Exercise prescription</span><button type="button" onClick={() => updateScheduleDay(idx, 'exerciseItems', [...(slot.exerciseItems || []), { name:'', sets:'3', reps:'10', weight:'', rest:'90 sec', rir:'2', notes:'' }])} className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-bold ${ui.secondaryBtn}`}>+ Add exercise</button></div>
+                        {(slot.exerciseItems || []).map((ex, exIdx) => <div key={exIdx} className={`min-w-0 rounded-xl border p-3 space-y-3 ${ui.card}`}>
+                          <div className="flex gap-2"><input value={ex.name} onChange={(e) => { const rows=[...(slot.exerciseItems||[])]; rows[exIdx]={...rows[exIdx],name:e.target.value}; updateScheduleDay(idx,'exerciseItems',rows); }} placeholder="Exercise name" className={`flex-1 min-w-0 px-2 py-1.5 rounded-lg border text-xs ${ui.input}`} /><button type="button" onClick={() => updateScheduleDay(idx,'exerciseItems',(slot.exerciseItems||[]).filter((_,i)=>i!==exIdx))} className="text-rose-400 text-xs px-2">Remove</button></div>
+                          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2 min-w-0">{[['sets','Sets'],['reps','Reps'],['weight','Load'],['rest','Rest'],['rir','RIR']].map(([field,label])=><label key={field} className={`text-[9px] uppercase font-bold ${ui.textMuted}`}>{label}<input value={ex[field]||''} onChange={(e)=>{const rows=[...(slot.exerciseItems||[])];rows[exIdx]={...rows[exIdx],[field]:e.target.value};updateScheduleDay(idx,'exerciseItems',rows);}} className={`mt-1 w-full min-w-0 px-2 py-1.5 rounded-lg border text-xs normal-case ${ui.input}`} /></label>)}</div>
+                          <input value={ex.notes||''} onChange={(e)=>{const rows=[...(slot.exerciseItems||[])];rows[exIdx]={...rows[exIdx],notes:e.target.value};updateScheduleDay(idx,'exerciseItems',rows);}} placeholder="Technique cues / modifications" className={`w-full px-2 py-1.5 rounded-lg border text-xs ${ui.input}`} />
+                        </div>)}
+                      </div>
                     </div>
                   ))}
                 </div>
               </LuxuryCard>
 
-              <LuxuryCard ui={ui} className="lg:col-span-5 p-6 flex flex-col justify-between space-y-5">
-                <div>
-                  <div className={`flex items-center justify-between pb-3 border-b ${ui.divider}`}>
-                    <div>
-                      <h3 className={`text-sm font-semibold uppercase tracking-wider ${ui.heading}`}>
-                        First-Session Basic Movement Screen
-                      </h3>
-                      <p className={`text-xs ${ui.textMuted}`}>6 Essential Baseline Patterns (1–10 Scale)</p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-xl font-bold font-mono text-emerald-500">
-                        {readinessPct}%
-                      </span>
-                      <span className={`block text-[10px] font-mono uppercase ${ui.textMuted}`}>
-                        {totalScore}/{maxScore} PTS
-                      </span>
-                    </div>
-                  </div>
 
-                  <div className="space-y-3.5 mt-4">
-                    {assessmentKeys.map((item) => {
-                      const score = activeClient.assessments[item.key] || 7;
-                      return (
-                        <div key={item.key} className="space-y-1">
-                          <div className="flex justify-between text-xs">
-                            <span className={ui.textSecondary}>{item.label}</span>
-                            <span className={`font-mono font-bold ${getScoreBadgeColor(score)}`}>
-                              {score}/10
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            min={1}
-                            max={10}
-                            step={1}
-                            value={score}
-                            onChange={(e) =>
-                              updateAssessment(item.key, parseInt(e.target.value, 10))
-                            }
-                            className={`w-full cursor-pointer h-1.5 ${
-                              isBright ? 'accent-zinc-900' : 'accent-white'
-                            }`}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className={`space-y-2 pt-2 border-t ${ui.divider}`}>
-                  <label className={`text-xs font-semibold uppercase tracking-wider ${ui.textSecondary}`}>
-                    Coach Biomechanical Synthesis & Cues
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={activeClient.assessments.coachNotes}
-                    onChange={(e) => updateAssessment('coachNotes', e.target.value)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs leading-relaxed focus:outline-none ${ui.input}`}
-                  />
-                </div>
-              </LuxuryCard>
             </div>
           </div>
         );
@@ -3198,270 +3629,29 @@ TRAINING ARCHITECTURE:
       // MODULE 07: EXECUTIVE CLIENT DOSSIER (UNIFIED ALL-SECTIONS SYNTHESIS)
       // ============================================================================
       const renderExecutiveSummary = () => {
-        const assessmentItems = [
-          { label: 'Bodyweight Squat', val: activeClient.assessments.squatPattern || 7 },
-          { label: 'Hip Hinge', val: activeClient.assessments.hipHinge || 7 },
-          { label: 'Horizontal Push', val: activeClient.assessments.horizontalPush || 7 },
-          { label: 'Horizontal Pull', val: activeClient.assessments.horizontalPull || 7 },
-          { label: 'Overhead Reach', val: activeClient.assessments.overheadReach || 7 },
-          { label: 'Single-Leg & Core', val: activeClient.assessments.singleLegCore || 7 }
-        ];
-        const totalMovementPts = assessmentItems.reduce((a, b) => a + b.val, 0);
-        const maxMovementPts = assessmentItems.length * 10;
-
+        const client = activeClient || normalizeClientRecord(INITIAL_CLIENTS[0]);
+        const m = metrics || calculateClientMetrics(client);
+        const a = client.assessments || {};
+        const logs = Array.isArray(client.weightLogs) ? [...client.weightLogs].sort((x,y)=>new Date(x.date)-new Date(y.date)) : [];
+        const weightChange = safeNum(m.totalWeightChange,0);
+        const rounds = safeNum(a.fitnessTest?.rounds,0);
+        const rating = rounds>=5?'Great':rounds===4?'Very Good':rounds===3?'Good':rounds>0?'Needs development':'Not recorded';
+        const decision = typeof getCoachingDecision==='function' ? getCoachingDecision(client,m) : null;
+        const tone = decision?.status==='PROGRESS'?'text-emerald-500':decision?.status==='REVIEW'?'text-amber-500':'text-cyan-500';
+        const macroPresetName = ({athletic:'Athletic',balanced:'Balanced',low_carb:'Metabolic Low-Carb',custom:'Custom'})[client.macroPreset] || client.macroPreset || 'Not set';
+        const forecastRate = Math.abs(safeNum(client.weeklyTargetRateKg,0));
+        const forecast = Math.abs(client.goalWeightKg-client.weightKg)<=.05 ? 'Goal reached' : forecastRate>0 ? `${m.weeksToGoal} weeks · ${m.formattedTargetDate}` : 'Set weekly target rate';
+        const noteEntries = Object.entries(a.consultationNotes||{}).filter(([k,v])=>String(v||'').trim());
         return (
-          <div className="space-y-6">
-            <SectionHeader
-              number="07"
-              title="Executive Client Dossier & Master Blueprint"
-              subtitle="Complete unified synthesis pulling every biometric, body composition, metabolic, nutritional, weight-history, clinical, and training record together."
-              ui={ui}
-              isBright={isBright}
-              rightContent={
-                <div className="flex flex-wrap items-center gap-2.5 no-print">
-                  <button
-                    type="button"
-                    onClick={handleSaveCurrentClient}
-                    className={`px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-2 border transition-all ${
-                      hasUnsavedChanges
-                        ? 'bg-emerald-500 hover:bg-emerald-400 text-black border-emerald-400'
-                        : ui.secondaryBtn
-                    }`}
-                  >
-                    <Icon name="save" className="w-4 h-4" />
-                    <span>{hasUnsavedChanges ? 'Save Client Changes' : 'Client Saved'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCopySummary}
-                    className={`px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-2 transition-all ${ui.primaryBtn}`}
-                  >
-                    <Icon name={copiedBanner ? 'check' : 'copy'} className="w-4 h-4" />
-                    <span>{copiedBanner ? 'Dossier Copied!' : 'Copy Full Dossier'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportPdfDossier}
-                    data-pdf-export
-                    className={`px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-all ${ui.secondaryBtn}`}
-                  >
-                    <Icon name="download" className="w-4 h-4" />
-                    <span>Download Client PDF</span>
-                  </button>
-                </div>
-              }
-            />
-
-            <LuxuryCard ui={ui} highlight className="p-6 sm:p-8 space-y-8">
-              {/* Header Banner */}
-              <div className={`flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b ${ui.divider}`}>
-                <div className="flex items-center gap-4 min-w-0 flex-1">
-                  <div className={`w-16 h-16 rounded-2xl border flex items-center justify-center p-2 shadow-md ${ui.logoBadge}`}>
-                    <AFitamineLogo className="w-12 h-12" variant="white" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2.5">
-                      <span className={`text-sm font-black tracking-tight uppercase ${ui.heading}`}>
-                        A.FITAMINE
-                      </span>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                          isBright ? 'bg-zinc-900 text-white' : 'bg-white text-black'
-                        }`}
-                      >
-                        Master Dossier
-                      </span>
-                    </div>
-                    <h2 className={`text-2xl font-bold mt-0.5 ${ui.heading}`}>{activeClient.name}</h2>
-                    <p className={`text-xs mt-0.5 ${ui.textMuted}`}>
-                      {activeClient.role} • {activeClient.age} yrs • {activeClient.heightCm} cm •{' '}
-                      {activeClient.sex === 'male' ? 'Male' : 'Female'} •{' '}
-                      {ACTIVITY_MULTIPLIERS[activeClient.activityLevel]?.label}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-nowrap items-center justify-end gap-2 sm:gap-2.5 text-xs shrink-0">
-                  <div className={`px-3 py-2 rounded-xl border whitespace-nowrap ${ui.insetStrong}`}>
-                    <span className={`block ${ui.textMuted}`}>Current Weight</span>
-                    <strong className={`font-mono text-sm ${ui.heading}`}>
-                      {activeClient.weightKg} kg
-                    </strong>
-                  </div>
-                  <div className={`px-3 py-2 rounded-xl border whitespace-nowrap ${ui.insetStrong}`}>
-                    <span className={`block ${ui.textMuted}`}>Target Weight</span>
-                    <strong className="text-emerald-500 font-mono text-sm">
-                      {activeClient.goalWeightKg} kg
-                    </strong>
-                  </div>
-                  <div className={`px-3 py-2 rounded-xl border whitespace-nowrap ${ui.insetStrong}`}>
-                    <span className={`block ${ui.textMuted}`}>Projected Goal Date</span>
-                    <strong className={`text-sm ${ui.heading}`}>{metrics.formattedTargetDate}</strong>
-                  </div>
-                </div>
-              </div>
-
-              {/* 4-Pillar Executive KPI Summary */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className={`p-4 rounded-xl border space-y-1.5 ${ui.inset}`}>
-                  <span className={`text-[11px] uppercase tracking-wider ${ui.textMuted}`}>
-                    01. BMI & Healthy Corridor
-                  </span>
-                  <p className={`text-2xl font-bold font-mono ${ui.heading}`}>
-                    BMI {metrics.bmi}{' '}
-                    <span className="text-xs font-sans font-normal text-cyan-500">
-                      ({metrics.bmiCategory})
-                    </span>
-                  </p>
-                  <p className={`text-xs ${ui.textMuted}`}>
-                    Band: {metrics.minHealthyWeight}–{metrics.maxHealthyWeight} kg ({metrics.weeksToGoal} wks)
-                  </p>
-                </div>
-
-                <div className={`p-4 rounded-xl border space-y-1.5 ${ui.inset}`}>
-                  <span className={`text-[11px] uppercase tracking-wider ${ui.textMuted}`}>
-                    02. Body Fat & Lean Mass
-                  </span>
-                  <p className="text-2xl font-bold font-mono text-emerald-500">
-                    {metrics.estimatedBf}%{' '}
-                    <span className={`text-xs font-sans font-normal ${ui.textSecondary}`}>
-                      ({metrics.bfCategory})
-                    </span>
-                  </p>
-                  <p className={`text-xs ${ui.textMuted}`}>
-                    LBM: {metrics.leanMassKg} kg • Fat: {metrics.fatMassKg} kg
-                  </p>
-                </div>
-
-                <div className={`p-4 rounded-xl border space-y-1.5 ${ui.inset}`}>
-                  <span className={`text-[11px] uppercase tracking-wider ${ui.textMuted}`}>
-                    03. Metabolic Bioenergetics
-                  </span>
-                  <p className="text-2xl font-bold font-mono text-violet-500">
-                    {metrics.tdee.toLocaleString()}{' '}
-                    <span className={`text-xs font-sans font-normal ${ui.textSecondary}`}>TDEE kcal</span>
-                  </p>
-                  <p className={`text-xs ${ui.textMuted}`}>
-                    BMR {metrics.bmr} • NEAT {metrics.neat} • TEA {metrics.tea} • TEF {metrics.tef}
-                  </p>
-                </div>
-
-                <div className={`p-4 rounded-xl border space-y-1.5 ${ui.inset}`}>
-                  <span className={`text-[11px] uppercase tracking-wider ${ui.textMuted}`}>
-                    04. Nutrition & Macros
-                  </span>
-                  <p className="text-2xl font-bold font-mono text-amber-500">
-                    {metrics.targetCalories.toLocaleString()}{' '}
-                    <span className={`text-xs font-sans font-normal ${ui.textSecondary}`}>kcal/day</span>
-                  </p>
-                  <p className={`text-xs ${ui.textMuted}`}>
-                    {metrics.proteinGrams}P / {metrics.carbGrams}C / {metrics.fatGrams}F ({metrics.mealsPerDay} meals)
-                  </p>
-                </div>
-              </div>
-
-              {/* Section 5 & 6: Circumferences, Clinical Vitals & Recent Weigh-Ins */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className={`p-5 rounded-2xl border space-y-4 ${ui.inset}`}>
-                  <div className={`text-xs font-bold uppercase tracking-wider ${ui.heading}`}>
-                    Anthropometric Tape & Clinical Vitals
-                  </div>
-                  <div className="grid grid-cols-3 gap-2.5 text-xs">
-                    <div className={`p-3 rounded-xl border ${ui.card}`}>
-                      <span className={`block ${ui.textMuted}`}>Neck / Waist / Hip</span>
-                      <strong className={`font-mono ${ui.heading}`}>
-                        {activeClient.measurements.neck} / {activeClient.measurements.waist} / {activeClient.measurements.hip} cm
-                      </strong>
-                    </div>
-                    <div className={`p-3 rounded-xl border ${ui.card}`}>
-                      <span className={`block ${ui.textMuted}`}>RHR & BP</span>
-                      <strong className={`font-mono ${ui.heading}`}>
-                        {activeClient.restingHR} bpm • {activeClient.bpSystolic}/{activeClient.bpDiastolic}
-                      </strong>
-                    </div>
-                    <div className={`p-3 rounded-xl border ${ui.card}`}>
-                      <span className={`block ${ui.textMuted}`}>Sleep / Stress / H2O</span>
-                      <strong className={`font-mono ${ui.heading}`}>
-                        {activeClient.sleepHours}h • {activeClient.stressScore}/10 • {activeClient.hydrationLiters}L
-                      </strong>
-                    </div>
-                  </div>
-                  <div className={`p-3.5 rounded-xl border text-xs leading-relaxed ${ui.card} ${ui.textSecondary}`}>
-                    <strong className={`block mb-1 ${ui.heading}`}>Medical & Orthopedic Profile:</strong>
-                    {activeClient.medicalNotes}
-                  </div>
-                </div>
-
-                <div className={`p-5 rounded-2xl border space-y-4 ${ui.inset}`}>
-                  <div className="flex items-center justify-between">
-                    <span className={`text-xs font-bold uppercase tracking-wider ${ui.heading}`}>
-                      Weight Progress Summary ({metrics.sortedLogs.length} Check-Ins)
-                    </span>
-                    <span className="text-xs font-mono font-bold text-emerald-500">
-                      Delta: {metrics.totalWeightChange > 0 ? `+${metrics.totalWeightChange}` : metrics.totalWeightChange} kg ({metrics.weeklyVelocity} kg/wk)
-                    </span>
-                  </div>
-                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
-                    {[...metrics.sortedLogs].reverse().slice(0, 5).map((log) => (
-                      <div
-                        key={log.id}
-                        className={`flex items-center justify-between text-xs py-1.5 px-3 rounded-lg border ${ui.card}`}
-                      >
-                        <span className={`font-mono ${ui.textMuted}`}>{log.date}</span>
-                        <span className={`font-mono font-bold ${ui.heading}`}>{log.weight} kg</span>
-                        <span className={`truncate max-w-[180px] ${ui.textMuted}`}>{log.notes}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Section 7 & 8: Full Training Split & 8-Point Movement Audit */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className={`p-5 rounded-2xl border space-y-3 ${ui.inset}`}>
-                  <div className={`flex items-center justify-between text-xs font-bold uppercase tracking-wider ${ui.heading}`}>
-                    <span>Training Architecture ({activeClient.trainingSplit.daysPerWeek} Days/Week)</span>
-                    <span className={ui.textMuted}>{activeClient.trainingSplit.templateName}</span>
-                  </div>
-                  <div className="space-y-1.5 pt-1">
-                    {activeClient.trainingSplit.schedule.map((s) => (
-                      <div
-                        key={s.day}
-                        className={`flex justify-between gap-3 text-xs py-1.5 border-b ${
-                          isBright ? 'border-stone-200' : 'border-white/[0.06]'
-                        }`}
-                      >
-                        <span className={`font-semibold w-24 shrink-0 ${ui.heading}`}>{s.day}</span>
-                        <span className={`flex-1 ${ui.textSecondary}`}>{s.focus}</span>
-                        <span className="font-mono text-cyan-500 shrink-0">{s.rpe}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className={`p-5 rounded-2xl border space-y-3 ${ui.inset}`}>
-                  <div className="flex items-center justify-between">
-                    <span className={`text-xs font-bold uppercase tracking-wider ${ui.heading}`}>
-                      First-Session Movement Screen
-                    </span>
-                    <span className="text-xs font-mono font-bold text-emerald-500">
-                      {Math.round((totalMovementPts / maxMovementPts) * 100)}% ({totalMovementPts}/{maxMovementPts})
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    {assessmentItems.map((it) => (
-                      <div key={it.label} className={`flex justify-between px-3 py-1.5 rounded-lg border ${ui.card}`}>
-                        <span className={ui.textMuted}>{it.label}</span>
-                        <span className={`font-mono font-bold ${ui.heading}`}>{it.val}/10</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className={`p-3.5 rounded-xl border text-xs leading-relaxed ${ui.card} ${ui.textSecondary}`}>
-                    <strong className={`block mb-1 ${ui.heading}`}>A.FITAMINE Coach Remarks:</strong>
-                    {activeClient.assessments.coachNotes}
-                  </div>
-                </div>
-              </div>
+          <div className="space-y-5">
+            <SectionHeader number="07" title="Executive Dossier" subtitle="Client profile, body composition, metabolic prescription and assessment feedback." ui={ui} isBright={isBright} rightContent={<div className="flex flex-wrap gap-2 no-print"><button type="button" onClick={handleSaveCurrentClient} className={`px-3 py-2 rounded-xl border text-xs font-bold ${hasUnsavedChanges?'bg-emerald-500 text-black border-emerald-400':ui.secondaryBtn}`}>{hasUnsavedChanges?'Save Client Changes':'Client Saved'}</button><button type="button" onClick={handleCopySummary} className={`px-3 py-2 rounded-xl text-xs font-bold ${ui.primaryBtn}`}>{copiedBanner?'Copied!':'Copy Dossier'}</button><button type="button" onClick={handleExportPdfDossier} data-pdf-export className={`px-3 py-2 rounded-xl border text-xs ${ui.secondaryBtn}`}>Download Dossier PDF</button><button type="button" onClick={handleExportClientBlueprint} className="px-3 py-2 rounded-xl bg-emerald-500 text-black text-xs font-bold">Client Blueprint</button></div>} />
+            <LuxuryCard ui={ui} className="p-5 sm:p-6 space-y-5">
+              <section className="space-y-3 rounded-2xl border p-4 sm:p-5 border-white/[0.08] bg-transparent"><div className="text-xs uppercase tracking-widest text-emerald-500 font-bold">Client information</div><div className="flex flex-wrap items-center justify-between gap-4"><div><h2 className={`text-2xl sm:text-3xl font-black ${ui.heading}`}>{client.name}</h2><p className={`text-sm mt-1 ${ui.textMuted}`}>{client.age} years · {client.heightCm} cm · {client.sex==='male'?'Male':'Female'} · {client.role||'Client'}</p><p className={`text-sm ${ui.textMuted}`}>{client.activityLevel||''}</p></div><div className="flex gap-2"><div className={`px-4 py-3 rounded-xl border ${ui.inset}`}><div className={`text-[10px] uppercase ${ui.textMuted}`}>Current weight</div><div className={`text-xl font-black ${ui.heading}`}>{client.weightKg} kg</div></div><div className="px-4 py-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10"><div className="text-[10px] uppercase text-emerald-500">Goal weight</div><div className="text-xl font-black text-emerald-500">{client.goalWeightKg} kg</div></div></div></div><p className={`text-sm ${ui.textSecondary}`}>Medical / relevant notes: {client.medicalNotes||'None recorded'}</p></section>
+              <section className="space-y-3 rounded-2xl border p-4 sm:p-5 border-white/[0.08] bg-transparent"><div className="text-xs uppercase tracking-widest text-cyan-500 font-bold">BMI & weight forecast</div><div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{[['BMI',m.bmi,m.bmiCategory, (m.bmi>=18.5&&m.bmi<25)?'border-emerald-400/40 bg-emerald-500/10':'border-rose-400/40 bg-rose-500/10',(m.bmi>=18.5&&m.bmi<25)?'text-emerald-400':'text-rose-400'],['Estimated body fat',`${m.estimatedBf}%`,m.bfCategory,'border-cyan-400/40 bg-cyan-500/10','text-cyan-400'],['Fat mass',`${m.fatMassKg} kg`,'','border-amber-400/40 bg-amber-500/10','text-amber-400'],['Lean mass',`${m.leanMassKg} kg`,'','border-emerald-400/40 bg-emerald-500/10','text-emerald-400']].map(([l,v,d,bg,accent])=><div key={l} className={`p-3 rounded-xl border ${bg}`}><div className={`text-[10px] uppercase tracking-wide text-white`}>{l}</div><div className={`text-xl font-black text-white`}>{v}</div><div className={`text-xs text-white/80`}>{d}</div></div>)}</div><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['Weight change',`${weightChange>0?'+':''}${weightChange.toFixed(1)} kg`,'border-violet-400/30 bg-violet-500/10','text-violet-400'],['Target rate',forecastRate?`${forecastRate.toFixed(2)} kg/week`:'Not set','border-sky-400/30 bg-sky-500/10','text-sky-400'],['Estimated timeframe',forecast,'border-orange-400/30 bg-orange-500/10','text-orange-400'],['Goal delta',`${(client.goalWeightKg-client.weightKg).toFixed(1)} kg`,'border-rose-400/30 bg-rose-500/10','text-rose-400']].map(([l,v,bg,accent])=><div key={l} className={`p-3 rounded-xl border ${bg}`}><div className={`text-xs text-white`}>{l}</div><div className={`font-bold text-white`}>{v}</div></div>)}</div>{logs.length>0&&<p className={`text-xs ${ui.textMuted}`}>Weight log records: {logs.length} · Latest logged weight: {logs[logs.length-1].weight} kg ({logs[logs.length-1].date})</p>}</section>
+              <section className="space-y-3 rounded-2xl border p-4 sm:p-5 border-white/[0.08] bg-transparent"><div className="text-xs uppercase tracking-widest text-violet-400 font-bold">Metabolic engine</div><div className="grid grid-cols-2 sm:grid-cols-5 gap-3">{[['BMR',m.bmr,'border-violet-400/40 bg-violet-500/10','text-violet-400'],['NEAT',m.neat,'border-sky-400/40 bg-sky-500/10','text-sky-400'],['TEA',m.tea,'border-emerald-400/40 bg-emerald-500/10','text-emerald-400'],['TEF',m.tef,'border-orange-400/40 bg-orange-500/10','text-orange-400'],['TDEE',m.tdee,'border-violet-400/40 bg-violet-500/10','text-violet-400']].map(([l,v,bg,accent])=><div key={l} className={`p-3 rounded-xl border ${bg}`}><div className={`text-[10px] uppercase tracking-wide ${accent}`}>{l}</div><div className={`text-lg font-black ${ui.heading}`}>{Number(v).toLocaleString()} kcal</div></div>)}</div><p className={`text-xs ${ui.textMuted}`}>Equation: {client.useKatchMcArdle?'Katch–McArdle (lean mass)':'Mifflin–St Jeor'} · Steps: {safeNum(client.dailySteps,0).toLocaleString()}/day · Training: {client.trainingSessionsPerWeek||0} sessions/week × {client.avgSessionMins||0} min</p><div className="p-4 rounded-xl border border-violet-400/40 bg-violet-500/10"><span className="text-xs font-semibold text-violet-400">Prescribed energy intake</span><div className={`text-2xl font-black ${ui.heading}`}>{m.targetCalories.toLocaleString()} kcal/day</div><span className={`text-xs ${ui.textMuted}`}>Adjustment: {client.calorieAdjustmentPct||0}%</span></div></section>
+              <section className="space-y-3 rounded-2xl border p-4 sm:p-5 border-white/[0.08] bg-transparent"><div className="text-xs uppercase tracking-widest text-amber-500 font-bold">Precision macros</div><div className={`text-xs ${ui.textMuted}`}>Preset: {macroPresetName} · {m.mealsPerDay} meals/day</div><div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{[['Protein',m.proteinGrams,'g','border-emerald-400/40 bg-emerald-500/10','text-emerald-400'],['Carbohydrates',m.carbGrams,'g','border-orange-400/40 bg-orange-500/10','text-orange-400'],['Fat',m.fatGrams,'g','border-rose-400/40 bg-rose-500/10','text-rose-400'],['Fiber',m.fiberGrams,'g/day','border-amber-400/40 bg-amber-500/10','text-amber-400']].map(([l,v,u,cardClass,labelClass])=><div key={l} className={`p-3 rounded-xl border ${cardClass}`}><div className={`text-[10px] uppercase ${labelClass}`}>{l}</div><div className={`text-xl font-black ${ui.heading}`}>{v} {u}</div></div>)}</div><p className={`text-xs ${ui.textMuted}`}>Water target: {m.waterTargetLiters} L/day · Macro split: P {m.proteinPct}% / C {m.carbPct}% / F {m.fatPct}%</p></section>
+              <section className="space-y-3 rounded-2xl border p-4 sm:p-5 border-white/[0.08] bg-transparent"><div className="text-xs uppercase tracking-widest text-rose-400 font-bold">Assessment feedback</div><div className="p-4 rounded-xl border border-rose-400/40 bg-rose-500/10"><div className={`font-bold text-rose-400`}>Fitness test: {rounds}/5 rounds · {rating}</div><p className={`text-sm mt-1 ${ui.textSecondary}`}>Date: {a.fitnessTest?.date||'Not recorded'}</p><p className={`text-sm mt-2 ${ui.textSecondary}`}>{a.fitnessTest?.notes||'No test notes recorded.'}</p></div>{noteEntries.length>0&&<div className="p-4 rounded-xl border border-rose-400/30 bg-rose-500/5"><div className="text-xs font-bold uppercase text-rose-400">Consultation feedback</div>{noteEntries.map(([k,v])=><p key={k} className={`text-sm mt-2 ${ui.textSecondary}`}><span className="font-semibold capitalize">{k.replace(/([A-Z])/g,' $1')}:</span> {String(v)}</p>)}</div>}<div className="grid grid-cols-1 md:grid-cols-2 gap-3"><div className="p-4 rounded-xl border border-rose-400/30 bg-rose-500/5"><div className="text-xs uppercase font-bold text-rose-400">Training phase / split</div><p className={`text-sm mt-2 ${ui.textSecondary}`}>{a.progressionReview?.phase||'Phase not set'} · {a.progressionReview?.week||'Week not set'}</p><p className={`text-sm mt-1 ${ui.textSecondary}`}>{client.trainingSplit?.templateName||'Split not programmed'} · {client.trainingSplit?.daysPerWeek||0} days/week</p><p className={`text-sm mt-1 ${ui.textSecondary}`}>Review date: {a.progressionReview?.reviewDate||'Not scheduled'}</p></div><div className="p-4 rounded-xl border border-rose-400/30 bg-rose-500/5"><div className="text-xs uppercase font-bold text-rose-400">Assessment focus</div><p className={`text-sm mt-2 ${ui.textSecondary}`}>{rounds>=3?'Build consistency, pacing and quality across rounds.':'Develop repeatable conditioning capacity, technique and work tolerance.'}</p></div></div></section>
+              <section className="space-y-3 rounded-2xl border p-4 sm:p-5 border-white/[0.08] bg-transparent"><div className="text-xs uppercase tracking-widest text-emerald-500 font-bold">Coach decision & remarks</div><div className="p-4 rounded-xl border border-emerald-400/30 bg-emerald-500/5"><div className={`text-xl font-black ${tone}`}>{decision?.status||'REVIEW'}</div><p className={`text-sm mt-2 ${ui.textSecondary}`}>{decision?.reason||'Review available client information and determine the next coaching checkpoint.'}</p></div><div className="p-4 rounded-xl border border-emerald-400/30 bg-emerald-500/5"><div className="text-xs uppercase font-bold text-emerald-500">Current coaching priority</div><p className={`text-sm mt-2 ${ui.textSecondary}`}>{a.coachNotes||'Coach remarks not recorded.'}</p></div></section>
             </LuxuryCard>
           </div>
         );
@@ -3493,13 +3683,25 @@ TRAINING ARCHITECTURE:
             <nav className="flex-1 px-3.5 py-5 space-y-1.5 overflow-y-auto">
               {NAV_ITEMS.map((item) => {
                 const isActive = activeTab === item.id;
+                const tabAccent = ({
+                  biometrics: 'emerald', bmi: 'cyan', metabolic: 'violet', macros: 'amber', progress: 'sky', training: 'rose', summary: 'indigo'
+                })[item.id] || 'emerald';
+                const accentClasses = {
+                  emerald: 'bg-emerald-500/10 border-emerald-500/40 text-emerald-500',
+                  cyan: 'bg-cyan-500/10 border-cyan-500/40 text-cyan-500',
+                  violet: 'bg-violet-500/10 border-violet-500/40 text-violet-500',
+                  amber: 'bg-amber-500/10 border-amber-500/40 text-amber-500',
+                  sky: 'bg-sky-500/10 border-sky-500/40 text-sky-500',
+                  rose: 'bg-rose-500/10 border-rose-500/40 text-rose-500',
+                  indigo: 'bg-indigo-500/10 border-indigo-500/40 text-indigo-500'
+                };
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
                     className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-semibold transition-all ${
-                      isActive ? ui.activePill : ui.inactivePill
+                      isActive ? `${accentClasses[tabAccent]} border` : ui.inactivePill
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -3648,6 +3850,10 @@ TRAINING ARCHITECTURE:
                 <div className={`lg:hidden mt-3 pt-3 border-t grid grid-cols-2 gap-2 ${ui.divider}`}>
                   {NAV_ITEMS.map((item) => {
                     const isActive = activeTab === item.id;
+                    const mobileAccent = ({ biometrics: 'emerald', bmi: 'cyan', metabolic: 'violet', macros: 'amber', progress: 'sky', training: 'rose', summary: 'indigo' })[item.id] || 'emerald';
+                    const mobileAccentClasses = {
+                      emerald: 'bg-emerald-500/10 border-emerald-500/40 text-emerald-500', cyan: 'bg-cyan-500/10 border-cyan-500/40 text-cyan-500', violet: 'bg-violet-500/10 border-violet-500/40 text-violet-500', amber: 'bg-amber-500/10 border-amber-500/40 text-amber-500', sky: 'bg-sky-500/10 border-sky-500/40 text-sky-500', rose: 'bg-rose-500/10 border-rose-500/40 text-rose-500', indigo: 'bg-indigo-500/10 border-indigo-500/40 text-indigo-500'
+                    };
                     return (
                       <button
                         key={item.id}
@@ -3855,6 +4061,14 @@ TRAINING ARCHITECTURE:
         <App />
       </ErrorBoundary>
     );
+  </script>
+  <script>
+    window.addEventListener('error', function (e) {
+      var root = document.getElementById('root');
+      if (root && root.innerHTML.indexOf('Loading coaching dashboard') !== -1) {
+        root.innerHTML = '<div style="padding:40px;font-family:Inter,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#18181b"><div style="font-size:11px;letter-spacing:.18em;font-weight:800;color:#71717a">A.FITAMINE</div><div style="font-size:28px;font-weight:900;margin-top:10px">Preview could not start</div><div style="font-size:13px;color:#71717a;margin-top:8px">' + String(e.message || 'Unknown JavaScript error').replace(/[<>]/g,'') + '</div><div style="margin-top:18px;padding:14px;border:1px solid #e4e4e7;border-radius:12px;background:#f8f8f8;font-size:12px">Please reload this HTML file in Chrome/Edge. The app has been protected from the blank-screen failure.</div></div>';
+      }
+    });
   </script>
 </body>
 </html>
