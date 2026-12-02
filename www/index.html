@@ -1088,6 +1088,159 @@
     // ============================================================================
     // MAIN APPLICATION COMPONENT
     // ============================================================================
+    const ConsultationNoteTextarea = React.memo(function ConsultationNoteTextarea({
+      clientId,
+      itemKey,
+      value,
+      onCommit,
+      placeholder,
+      className
+    }) {
+      const [text, setText] = React.useState(value || '');
+      const editingRef = React.useRef(false);
+      const scopeRef = React.useRef(`${clientId}:${itemKey}`);
+
+      React.useEffect(() => {
+        const nextScope = `${clientId}:${itemKey}`;
+        if (scopeRef.current !== nextScope) {
+          scopeRef.current = nextScope;
+          editingRef.current = false;
+          setText(value || '');
+        } else if (!editingRef.current && (value || '') !== text) {
+          setText(value || '');
+        }
+      }, [clientId, itemKey, value]);
+
+      return (
+        <textarea
+          rows={itemKey === 'coachNotes' ? 6 : 2}
+          value={text}
+          placeholder={placeholder}
+          autoComplete="off"
+          onFocus={() => {
+            editingRef.current = true;
+          }}
+          onChange={(e) => {
+            const nextVal = e.target.value;
+            setText(nextVal);
+            onCommit(nextVal);
+          }}
+          onBlur={() => {
+            editingRef.current = false;
+            onCommit(text);
+          }}
+          style={{ pointerEvents: 'auto', userSelect: 'text', position: 'relative', zIndex: 2 }}
+          className={className}
+        />
+      );
+    });
+
+    const ConsultationChecklistSection = React.memo(function ConsultationChecklistSection({
+      clientId,
+      groups,
+      checked,
+      notesMap,
+      coachNotes,
+      onToggleCheck,
+      onCommitNote,
+      onCommitCoachNotes,
+      ui
+    }) {
+      const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+      const done = checked.length;
+
+      return (
+        <div className="space-y-5">
+          <LuxuryCard ui={ui} className="p-5 space-y-4">
+            <div className={`flex flex-wrap items-center justify-between gap-3 border-b pb-3 ${ui.divider}`}>
+              <div>
+                <h3 className={`text-sm font-bold uppercase tracking-wide ${ui.heading}`}>Client Consultation</h3>
+                <p className={`text-xs mt-1 ${ui.textMuted}`}>{done} of {total} completed</p>
+              </div>
+              <div className={`text-sm font-mono font-semibold ${ui.textSecondary}`}>
+                {total > 0 ? Math.round((done / total) * 100) : 0}%
+              </div>
+            </div>
+            <div className={`h-1.5 rounded-full overflow-hidden ${ui.inset}`}>
+              <div
+                className="h-full bg-emerald-500 rounded-full transition-all"
+                style={{ width: `${total > 0 ? (done / total) * 100 : 0}%` }}
+              />
+            </div>
+            <div className="space-y-4">
+              {groups.map((group, gi) => {
+                const base = groups.slice(0, gi).reduce((sum, g) => sum + g.items.length, 0);
+                const groupDone = group.items.filter((_, qi) => checked.includes(base + qi)).length;
+                const consultationPalette = [
+                  { border: 'border-sky-500/40', heading: 'text-sky-400', surface: 'bg-sky-500/5', item: 'border-sky-500/20 bg-sky-500/[0.035]', checkbox: 'accent-sky-500' },
+                  { border: 'border-blue-500/40', heading: 'text-blue-400', surface: 'bg-blue-500/5', item: 'border-blue-500/20 bg-blue-500/[0.035]', checkbox: 'accent-blue-500' },
+                  { border: 'border-emerald-500/40', heading: 'text-emerald-400', surface: 'bg-emerald-500/5', item: 'border-emerald-500/20 bg-emerald-500/[0.035]', checkbox: 'accent-emerald-500' },
+                  { border: 'border-red-500/40', heading: 'text-red-400', surface: 'bg-red-500/5', item: 'border-red-500/20 bg-red-500/[0.035]', checkbox: 'accent-red-500' },
+                  { border: 'border-violet-500/40', heading: 'text-violet-400', surface: 'bg-violet-500/5', item: 'border-violet-500/20 bg-violet-500/[0.035]', checkbox: 'accent-violet-500' },
+                  { border: 'border-orange-500/40', heading: 'text-orange-400', surface: 'bg-orange-500/5', item: 'border-orange-500/20 bg-orange-500/[0.035]', checkbox: 'accent-orange-500' },
+                  { border: 'border-fuchsia-500/40', heading: 'text-fuchsia-400', surface: 'bg-fuchsia-500/5', item: 'border-fuchsia-500/20 bg-fuchsia-500/[0.035]', checkbox: 'accent-fuchsia-500' }
+                ];
+                const palette = consultationPalette[gi % consultationPalette.length];
+                return (
+                  <div key={group.title} className={`space-y-2 rounded-2xl border p-3 sm:p-4 ${palette.border} ${palette.surface}`}>
+                    <div className={`text-[11px] uppercase tracking-wider font-bold ${palette.heading}`}>
+                      {group.title} <span className="font-mono normal-case opacity-80">({groupDone}/{group.items.length})</span>
+                    </div>
+                    {group.items.map((question, qi) => {
+                      const itemId = base + qi;
+                      const isChecked = checked.includes(itemId);
+                      const noteValue = notesMap?.[itemId] || '';
+                      return (
+                        <div key={itemId} className={`rounded-xl border p-3 transition-colors ${isChecked ? 'border-emerald-500/40 bg-emerald-500/10' : palette.item}`}>
+                          <label className="flex gap-3 items-start cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => onToggleCheck(itemId, e.target.checked)}
+                              className={`mt-0.5 shrink-0 ${palette.checkbox}`}
+                            />
+                            <span className={`text-xs leading-relaxed ${isChecked ? ui.textMuted : ui.textSecondary}`}>{question}</span>
+                          </label>
+                          <div className="ml-7 mt-2.5">
+                            <label className={`block text-[10px] uppercase tracking-wider font-semibold mb-1 ${ui.textSubtle}`}>
+                              Client Answer / Coach Remarks
+                            </label>
+                            <ConsultationNoteTextarea
+                              clientId={clientId}
+                              itemKey={`q-${itemId}`}
+                              value={noteValue}
+                              onCommit={(val) => onCommitNote(itemId, val)}
+                              placeholder="Write the client’s answer, observation, pain response, cue, or follow-up..."
+                              className={`w-full px-3 py-2 rounded-lg border text-[11px] leading-relaxed focus:outline-none resize-y ${ui.input}`}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </LuxuryCard>
+
+          <LuxuryCard ui={ui} className="p-5 space-y-3">
+            <div>
+              <h3 className={`text-sm font-bold uppercase tracking-wide ${ui.heading}`}>Coach Remarks</h3>
+              <p className={`text-xs mt-1 ${ui.textMuted}`}>Overall consultation findings, considerations and coaching decisions.</p>
+            </div>
+            <ConsultationNoteTextarea
+              clientId={clientId}
+              itemKey="coachNotes"
+              value={coachNotes}
+              onCommit={onCommitCoachNotes}
+              placeholder="Write your coaching observations, client considerations, priorities and next steps…"
+              className={`w-full px-3 py-3 rounded-xl border text-sm leading-relaxed focus:outline-none resize-y ${ui.input}`}
+            />
+          </LuxuryCard>
+        </div>
+      );
+    });
+
     function App() {
       const [clients, setClients] = useState(() => {
         try {
@@ -2049,7 +2202,11 @@ TRAINING ARCHITECTURE:
                         <button
                           key={s}
                           type="button"
-                          onClick={() => updateActiveClient({ sex: s })}
+                          onClick={() => updateActiveClient((c) => ({
+                            ...c,
+                            sex: s,
+                            goalWeightKg: estimateHealthyTargetWeightKg(c.heightCm, c.weightKg, s)
+                          }))}
                           className={`py-1.5 text-xs font-semibold rounded-lg capitalize transition-all ${
                             activeClient.sex === s ? ui.activePill : ui.inactivePill
                           }`}
@@ -2065,7 +2222,11 @@ TRAINING ARCHITECTURE:
                     value={activeClient.heightCm}
                     min={120}
                     max={230}
-                    onChange={(val) => updateActiveClient({ heightCm: val })}
+                    onChange={(val) => updateActiveClient((c) => ({
+                      ...c,
+                      heightCm: val,
+                      goalWeightKg: estimateHealthyTargetWeightKg(val, c.weightKg, c.sex)
+                    }))}
                     ui={ui}
                   />
                   <InputField
@@ -2076,7 +2237,11 @@ TRAINING ARCHITECTURE:
                     value={activeClient.weightKg}
                     min={35}
                     max={250}
-                    onChange={(val) => updateActiveClient({ weightKg: val })}
+                    onChange={(val) => updateActiveClient((c) => ({
+                      ...c,
+                      weightKg: val,
+                      goalWeightKg: estimateHealthyTargetWeightKg(c.heightCm, val, c.sex)
+                    }))}
                     ui={ui}
                   />
                   <InputField
@@ -2084,7 +2249,7 @@ TRAINING ARCHITECTURE:
                     status={metrics.goalWeightKg >= metrics.minHealthyWeight && metrics.goalWeightKg <= metrics.maxHealthyWeight ? 'healthy' : 'unhealthy'}
                     unit="kg"
                     step="0.1"
-                    value={activeClient.goalWeightKg}
+                    value={estimateHealthyTargetWeightKg(activeClient.heightCm, activeClient.weightKg, activeClient.sex)}
                     min={35}
                     max={250}
                     onChange={(val) => updateActiveClient({ goalWeightKg: val })}
@@ -2448,26 +2613,188 @@ TRAINING ARCHITECTURE:
                 </div>
 
               </LuxuryCard>
-              <LuxuryCard ui={ui} className="lg:col-span-5 h-full p-4 sm:p-5 flex flex-col">
-                <div className={`rounded-2xl border p-4 sm:p-5 space-y-3 flex-1 flex flex-col ${ui.inset}`}>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div><h3 className={`text-sm font-bold uppercase tracking-wide ${ui.heading}`}>Weight Forecast</h3><p className={`text-xs mt-1 ${ui.textMuted}`}>Projected weekly trajectory from current weight to target weight.</p></div>
-                    <div className="text-right"><div className={`text-[10px] uppercase tracking-wider ${ui.textMuted}`}>Weekly target rate</div><div className="text-sm font-bold font-mono text-cyan-500">{forecastRate > 0 ? `${forecastRate.toFixed(2)} kg/week` : 'Not set'}</div></div>
+              <LuxuryCard ui={ui} className="lg:col-span-5 h-full p-5 sm:p-6 flex flex-col justify-between space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className={`text-sm font-bold uppercase tracking-wider ${ui.heading}`}>
+                      WEIGHT FORECAST
+                    </h3>
+                    <p className={`text-xs mt-1 ${ui.textMuted}`}>
+                      Projected trajectory to target weight.
+                    </p>
                   </div>
-                  {steps > 0 && trajPoints.length > 1 ? (
-                    <div className="w-full overflow-hidden">
-                      <svg viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label="Projected weight forecast chart" className="w-full h-auto" preserveAspectRatio="none">
-                        {[0,1,2,3].map(i => { const y = padY + i * ((svgH - padY * 2) / 3); return <g key={i}><line x1={padX} y1={y} x2={svgW-padX} y2={y} stroke="currentColor" opacity=".12" strokeDasharray="4 5"/><text x={padX-7} y={y+4} textAnchor="end" fill="currentColor" opacity=".55" fontSize="10">{(maxT - i * rangeT / 3).toFixed(1)}</text></g>; })}
-                        <polyline points={polyCoords} fill="none" stroke="#06b6d4" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
-                        <circle cx={padX} cy={svgH-padY-((trajPoints[0].weight-minT)/rangeT)*(svgH-padY*2)} r="5" fill="#06b6d4" stroke="currentColor" strokeWidth="1.5"/>
-                        <circle cx={svgW-padX} cy={svgH-padY-((trajPoints[trajPoints.length-1].weight-minT)/rangeT)*(svgH-padY*2)} r="5" fill="#10b981" stroke="currentColor" strokeWidth="1.5"/>
-                        <text x={padX} y={svgH-3} fill="currentColor" opacity=".6" fontSize="10">Today</text><text x={svgW-padX} y={svgH-3} textAnchor="end" fill="currentColor" opacity=".6" fontSize="10">Week {Math.ceil(forecastWeeks)}</text>
-                      </svg>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="text-right">
+                      <div className={`text-[10px] uppercase tracking-wider font-semibold ${ui.textMuted}`}>
+                        WEEKLY RATE
+                      </div>
+                      <div className="text-sm font-bold font-mono text-cyan-400 tabular-nums">
+                        {forecastRate > 0 ? `${forecastRate.toFixed(2)} kg/week` : '0.00 kg/week'}
+                      </div>
                     </div>
-                  ) : (
-                    <div className={`rounded-xl border border-dashed p-5 text-center ${ui.card}`}><div className={`text-sm font-semibold ${ui.heading}`}>{Math.abs(activeClient.goalWeightKg-activeClient.weightKg) <= 0.05 ? 'Target weight reached' : 'Set a weekly target rate to show the forecast'}</div><p className={`text-xs mt-1 ${ui.textMuted}`}>The chart will appear when a valid target weight and weekly rate are entered.</p></div>
-                  )}
-                  <div className="flex flex-wrap justify-between gap-2 text-[11px]"><span className={ui.textMuted}>Current: <b className={ui.heading}>{safeNum(activeClient.weightKg,0).toFixed(1)} kg</b></span><span className={ui.textMuted}>Target: <b className="text-emerald-500">{safeNum(activeClient.goalWeightKg,0).toFixed(1)} kg</b></span><span className={ui.textMuted}>Estimated: <b className={ui.heading}>{forecastRate > 0 && forecastWeeks > 0 ? metrics.formattedTargetDate : 'Not available'}</b></span></div>
+                    <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border ${ui.insetStrong}`}>
+                      <input
+                        type="number"
+                        step="0.05"
+                        min="0"
+                        max="3"
+                        value={forecastRate || ''}
+                        placeholder="1"
+                        onChange={(e) => {
+                          const raw = parseFloat(e.target.value);
+                          const mag = Number.isFinite(raw) && raw > 0 ? raw : 0;
+                          const dir = activeClient.goalWeightKg < activeClient.weightKg ? -1 : 1;
+                          updateActiveClient({ weeklyTargetRateKg: +(mag * dir).toFixed(2) });
+                        }}
+                        className={`w-12 bg-transparent text-right text-sm font-bold font-mono tabular-nums focus:outline-none ${ui.heading}`}
+                      />
+                      <span className={`text-[11px] font-mono ${ui.textMuted}`}>kg/wk</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className={`p-3.5 rounded-xl border ${ui.inset}`}>
+                    <div className={`text-[10px] uppercase tracking-wider font-semibold ${ui.textMuted}`}>
+                      TIME TO GOAL
+                    </div>
+                    <div className={`text-xl font-bold font-mono tabular-nums mt-1 ${ui.heading}`}>
+                      {steps > 0 ? `${Math.ceil(forecastWeeks)} weeks` : '0 weeks'}
+                    </div>
+                    <div className={`text-[11px] mt-1 ${ui.textMuted}`}>
+                      Target: {forecastRate > 0 && steps > 0 ? metrics.formattedTargetDate : '—'}
+                    </div>
+                  </div>
+
+                  <div className={`p-3.5 rounded-xl border ${ui.inset}`}>
+                    <div className={`text-[10px] uppercase tracking-wider font-semibold ${ui.textMuted}`}>
+                      WEIGHT REMAINING
+                    </div>
+                    <div className="text-xl font-bold font-mono tabular-nums text-emerald-400 mt-1">
+                      {Math.abs(+(activeClient.goalWeightKg - activeClient.weightKg)).toFixed(1)} kg
+                    </div>
+                    <div className={`text-[11px] mt-1 ${ui.textMuted}`}>
+                      Current {safeNum(activeClient.weightKg, 0).toFixed(1)} → Goal {safeNum(activeClient.goalWeightKg, 0).toFixed(1)} kg
+                    </div>
+                  </div>
+                </div>
+
+                {steps > 0 && trajPoints.length > 1 ? (
+                  <div className="w-full overflow-hidden pt-1">
+                    <svg
+                      viewBox={`0 0 ${svgW} ${svgH}`}
+                      role="img"
+                      aria-label="Projected weight forecast chart"
+                      className="w-full h-auto"
+                    >
+                      {[0, 1, 2, 3].map((i) => {
+                        const y = padY + i * ((svgH - padY * 2) / 3);
+                        const labelVal = (maxT - (i * rangeT) / 3).toFixed(1);
+                        return (
+                          <g key={i}>
+                            <line
+                              x1={padX + 14}
+                              y1={y}
+                              x2={svgW - 14}
+                              y2={y}
+                              stroke="currentColor"
+                              opacity=".16"
+                              strokeDasharray="4 5"
+                            />
+                            <text
+                              x={padX + 6}
+                              y={y + 3.5}
+                              textAnchor="end"
+                              fill="currentColor"
+                              opacity=".65"
+                              fontSize="10"
+                              fontFamily="monospace"
+                            >
+                              {labelVal}
+                            </text>
+                          </g>
+                        );
+                      })}
+                      <polyline
+                        points={trajPoints
+                          .map((pt, i) => {
+                            const x =
+                              padX +
+                              18 +
+                              (trajPoints.length > 1 ? (i / (trajPoints.length - 1)) : 0) *
+                                (svgW - padX - 32);
+                            const y = svgH - padY - ((pt.weight - minT) / rangeT) * (svgH - padY * 2);
+                            return `${x},${y}`;
+                          })
+                          .join(' ')}
+                        fill="none"
+                        stroke="#06b6d4"
+                        strokeWidth="3.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <circle
+                        cx={padX + 18}
+                        cy={svgH - padY - ((trajPoints[0].weight - minT) / rangeT) * (svgH - padY * 2)}
+                        r="5.5"
+                        fill="#06b6d4"
+                        stroke="#ffffff"
+                        strokeWidth="1.5"
+                      />
+                      <circle
+                        cx={svgW - 14}
+                        cy={
+                          svgH -
+                          padY -
+                          ((trajPoints[trajPoints.length - 1].weight - minT) / rangeT) *
+                            (svgH - padY * 2)
+                        }
+                        r="5.5"
+                        fill="#10b981"
+                        stroke="#ffffff"
+                        strokeWidth="1.5"
+                      />
+                      <text x={padX + 18} y={svgH - 4} fill="currentColor" opacity=".7" fontSize="10.5">
+                        Today
+                      </text>
+                      <text
+                        x={svgW - 14}
+                        y={svgH - 4}
+                        textAnchor="end"
+                        fill="currentColor"
+                        opacity=".7"
+                        fontSize="10.5"
+                      >
+                        Week {Math.ceil(forecastWeeks)}
+                      </text>
+                    </svg>
+                  </div>
+                ) : (
+                  <div className={`rounded-xl border border-dashed p-5 text-center ${ui.card}`}>
+                    <div className={`text-sm font-semibold ${ui.heading}`}>
+                      {Math.abs(activeClient.goalWeightKg - activeClient.weightKg) <= 0.05
+                        ? 'Target weight reached'
+                        : 'Set a weekly target rate to show the forecast'}
+                    </div>
+                    <p className={`text-xs mt-1 ${ui.textMuted}`}>
+                      Enter a weekly rate in kg/wk above to project the trajectory.
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
+                  <span className={ui.textMuted}>
+                    Current: <strong className={`font-mono ${ui.heading}`}>{safeNum(activeClient.weightKg, 0).toFixed(1)} kg</strong>
+                  </span>
+                  <span className={ui.textMuted}>
+                    Target: <strong className="font-mono text-emerald-400">{safeNum(activeClient.goalWeightKg, 0).toFixed(1)} kg</strong>
+                  </span>
+                  <span className={ui.textMuted}>
+                    Date:{' '}
+                    <strong className={`font-mono ${ui.heading}`}>
+                      {forecastRate > 0 && steps > 0 ? metrics.formattedTargetDate : '—'}
+                    </strong>
+                  </span>
                 </div>
               </LuxuryCard>
             </div>
@@ -3366,7 +3693,7 @@ TRAINING ARCHITECTURE:
                 { title: 'Introduction & Overview — Getting to Know the Client', items: [
                   'Tell me a little bit about yourself—what do you do for work, and what does a normal week look like for you?',
                   'PTD App download reminder: help the client download the PTD App so their profile, measurements and program are ready.',
-                  'My colleague told me shortly some things about you, but I would like to hear from you: what exactly is your fitness goal? (Repeat the goal back to confirm understanding.)',
+                  'Amin told me shortly some things about you, but I would like to hear from you: what exactly is your fitness goal? (Repeat the goal back to confirm understanding.)',
                   'What is your current weight right now?',
                   'If I understood correctly, your goal is [repeat their goal]. When was the last time you were at your target weight or shape?',
                   'What happened in the meantime?',
@@ -3410,79 +3737,44 @@ TRAINING ARCHITECTURE:
                   'Urgency / slot hold / reporting policy: discuss only if applicable and record notes on the conversation and decision.'
                 ]}
               ];
-              const ChecklistCard = ({ title, groups, storageKey }) => {
-                const checked = activeClient.assessments[storageKey] || [];
-                const total = groups.reduce((sum, group) => sum + group.items.length, 0);
-                const done = checked.length;
-                return (
-                  <LuxuryCard ui={ui} className="p-5 space-y-4">
-                    <div className={`flex flex-wrap items-center justify-between gap-3 border-b pb-3 ${ui.divider}`}>
-                      <div><h3 className={`text-sm font-bold uppercase tracking-wide ${ui.heading}`}>{title}</h3><p className={`text-xs mt-1 ${ui.textMuted}`}>{done} of {total} completed</p></div>
-                      <div className={`text-sm font-mono font-semibold ${ui.textSecondary}`}>{Math.round(done / total * 100)}%</div>
-                    </div>
-                    <div className={`h-1.5 rounded-full overflow-hidden ${ui.inset}`}><div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${done / total * 100}%` }} /></div>
-                    <div className="space-y-4">
-                      {groups.map((group, gi) => {
-                        const base = groups.slice(0, gi).reduce((sum, g) => sum + g.items.length, 0);
-                        const groupDone = group.items.filter((_, qi) => checked.includes(base + qi)).length;
-                        const consultationPalette = [
-                          { border: 'border-sky-500/40', heading: 'text-sky-400', surface: 'bg-sky-500/5', item: 'border-sky-500/20 bg-sky-500/[0.035]', checkbox: 'accent-sky-500' },
-                          { border: 'border-blue-500/40', heading: 'text-blue-400', surface: 'bg-blue-500/5', item: 'border-blue-500/20 bg-blue-500/[0.035]', checkbox: 'accent-blue-500' },
-                          { border: 'border-emerald-500/40', heading: 'text-emerald-400', surface: 'bg-emerald-500/5', item: 'border-emerald-500/20 bg-emerald-500/[0.035]', checkbox: 'accent-emerald-500' },
-                          { border: 'border-red-500/40', heading: 'text-red-400', surface: 'bg-red-500/5', item: 'border-red-500/20 bg-red-500/[0.035]', checkbox: 'accent-red-500' },
-                          { border: 'border-violet-500/40', heading: 'text-violet-400', surface: 'bg-violet-500/5', item: 'border-violet-500/20 bg-violet-500/[0.035]', checkbox: 'accent-violet-500' },
-                          { border: 'border-orange-500/40', heading: 'text-orange-400', surface: 'bg-orange-500/5', item: 'border-orange-500/20 bg-orange-500/[0.035]', checkbox: 'accent-orange-500' },
-                          { border: 'border-fuchsia-500/40', heading: 'text-fuchsia-400', surface: 'bg-fuchsia-500/5', item: 'border-fuchsia-500/20 bg-fuchsia-500/[0.035]', checkbox: 'accent-fuchsia-500' }
-                        ];
-                        const palette = consultationPalette[gi % consultationPalette.length];
-                        return <div key={group.title} className={`space-y-2 rounded-2xl border p-3 sm:p-4 ${palette.border} ${palette.surface}`}>
-                          <div className={`text-[11px] uppercase tracking-wider font-bold ${palette.heading}`}>{group.title} <span className="font-mono normal-case opacity-80">({groupDone}/{group.items.length})</span></div>
-                          {group.items.map((question, qi) => {
-                            const itemId = base + qi;
-                            const isChecked = checked.includes(itemId);
-                            const notesKey = storageKey === 'consultationChecklist' ? 'consultationNotes' : 'physicalAssessmentNotes';
-                            const noteValue = activeClient.assessments?.[notesKey]?.[itemId] || '';
-                            return <div key={itemId} className={`rounded-xl border p-3 transition-colors ${isChecked ? 'border-emerald-500/40 bg-emerald-500/10' : palette.item}`}>
-                              <label className="flex gap-3 items-start cursor-pointer">
-                                <input type="checkbox" checked={isChecked} onChange={(e) => updateAssessment(storageKey, e.target.checked ? [...checked, itemId] : checked.filter(x => x !== itemId))} className={`mt-0.5 shrink-0 ${palette.checkbox}`} />
-                                <span className={`text-xs leading-relaxed ${isChecked ? ui.textMuted : ui.textSecondary}`}>{question}</span>
-                              </label>
-                              <div className="ml-7 mt-2.5">
-                                <label className={`block text-[10px] uppercase tracking-wider font-semibold mb-1 ${ui.textSubtle}`}>Client Answer / Coach Remarks</label>
-                                <textarea
-                                  rows={2}
-                                  value={noteValue}
-                                  placeholder="Write the client’s answer, observation, pain response, cue, or follow-up..."
-                                  onInput={(e) => updateAssessment(notesKey, { ...(activeClient.assessments?.[notesKey] || {}), [itemId]: e.currentTarget.value })}
-                                  onChange={(e) => updateAssessment(notesKey, { ...(activeClient.assessments?.[notesKey] || {}), [itemId]: e.currentTarget.value })}
-                                  className={`w-full px-3 py-2 rounded-lg border text-[11px] leading-relaxed focus:outline-none resize-y ${ui.input}`}
-                                />
-                              </div>
-                            </div>;
-                          })}
-                        </div>;
-                      })}
-                    </div>
-                  </LuxuryCard>
-                );
-              };
-              return <div className="space-y-5">
-                <ChecklistCard title="Client Consultation" groups={consultationGroups} storageKey="consultationChecklist" />
-                <LuxuryCard ui={ui} className="p-5 space-y-3">
-                  <div><h3 className={`text-sm font-bold uppercase tracking-wide ${ui.heading}`}>Coach Remarks</h3><p className={`text-xs mt-1 ${ui.textMuted}`}>Overall consultation findings, considerations and coaching decisions.</p></div>
-                  <textarea
-                    rows={6}
-                    name={`coach-remarks-${activeClient.id}`}
-                    value={activeClient.assessments?.coachNotes ?? ''}
-                    onInput={(e) => updateAssessment('coachNotes', e.currentTarget.value)}
-                    onChange={(e) => updateAssessment('coachNotes', e.currentTarget.value)}
-                    placeholder="Write your coaching observations, client considerations, priorities and next steps…"
-                    autoComplete="off"
-                    style={{ pointerEvents: 'auto', userSelect: 'text', position: 'relative', zIndex: 2 }}
-                    className={`w-full px-3 py-3 rounded-xl border text-sm leading-relaxed focus:outline-none resize-y ${ui.input}`}
-                  />
-                </LuxuryCard>
-              </div>;
+              return (
+                <ConsultationChecklistSection
+                  clientId={activeClient.id}
+                  groups={consultationGroups}
+                  checked={activeClient.assessments.consultationChecklist || []}
+                  notesMap={activeClient.assessments.consultationNotes || {}}
+                  coachNotes={activeClient.assessments.coachNotes ?? ''}
+                  onToggleCheck={(itemId, isChecked) => {
+                    const prevChecked = activeClient.assessments.consultationChecklist || [];
+                    updateAssessment(
+                      'consultationChecklist',
+                      isChecked ? [...prevChecked, itemId] : prevChecked.filter((x) => x !== itemId)
+                    );
+                  }}
+                  onCommitNote={(itemId, val) => {
+                    updateActiveClient((c) => ({
+                      ...c,
+                      assessments: {
+                        ...c.assessments,
+                        consultationNotes: {
+                          ...(c.assessments?.consultationNotes || {}),
+                          [itemId]: val
+                        }
+                      }
+                    }));
+                  }}
+                  onCommitCoachNotes={(val) => {
+                    updateActiveClient((c) => ({
+                      ...c,
+                      assessments: {
+                        ...c.assessments,
+                        coachNotes: val
+                      }
+                    }));
+                  }}
+                  ui={ui}
+                />
+              );
             })()}
 
 
